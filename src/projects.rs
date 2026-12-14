@@ -66,3 +66,55 @@ impl Projects {
         Self::edit(&directory()?, |list| list.insert(root))
     }
 }
+
+impl Projects {
+    pub fn load() -> Result<Self> {
+        let dir = directory()?;
+        let list = Self::edit(&dir, |_| {})?;
+        if list.imported {
+            return Ok(list);
+        }
+        let cwd = env::current_dir()?;
+        let current = crate::repo::Repo::open(&cwd).ok();
+        let mut found = vec![];
+        if let Some(repo) = &current
+            && repo.latest().is_ok()
+        {
+            found.push(repo.root.clone())
+        }
+        let nearby = current
+            .as_ref()
+            .and_then(|repo| repo.root.parent())
+            .unwrap_or(&cwd);
+        let projects = env::var_os("HOME").map(|h| PathBuf::from(h).join("Projects"));
+        // Only inspect immediate children with a Groundtruth directory.
+        for parent in std::iter::once(nearby).chain(projects.as_deref()) {
+            let Ok(entries) = fs::read_dir(parent) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if entry.file_type().is_ok_and(|t| t.is_dir())
+                    && path.join(".git/groundtruth").is_dir()
+                    && let Ok(repo) = crate::repo::Repo::open(&path)
+                    && repo.latest().is_ok()
+                {
+                    found.push(repo.root);
+                }
+            }
+        }
+        found.sort();
+        Self::edit(&dir, |list| {
+            if !list.imported {
+                for root in found {
+                    list.insert(&root)
+                }
+                list.imported = true;
+            }
+        })
+    }
+
+    pub fn remove(root: &Path) -> Result<Self> {
+        Self::edit(&directory()?, |list| list.roots.retain(|p| p != root))
+    }
+}
