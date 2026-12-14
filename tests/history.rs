@@ -144,3 +144,68 @@ fn frozen_receipt_survives_later_edits() {
             .any(|f| f["title"] == "Modified lib.rs" && f["verdict"] == "Verified")
     );
 }
+
+fn command(cmd: &str, output: &str, exit: i32) -> Value {
+    json!({"payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["sh","-lc",cmd],"aggregated_output":output,"exit_code":exit}}})
+}
+
+#[test]
+fn claims_use_exact_runs_and_exclude_observations_from_totals() {
+    let dir = project();
+    let root = dir.path();
+    transcript(
+        root,
+        "codex/sessions/a.jsonl",
+        &[
+            json!({"type":"session_meta","payload":{"cwd":root,"id":"demo"}}),
+            json!({"payload":{"type":"user_message","message":"ship it"}}),
+            command("pytest", "28 passed in 1.0s", 0),
+            command("pytest", "27 passed, 1 skipped in 0.8s", 0),
+            command(
+                "gh run view 71 --json status,conclusion,jobs",
+                r#"["completed","success",["device","skipped"]]"#,
+                0,
+            ),
+            json!({"payload":{"type":"task_complete","last_agent_message":"| Check | Status |\n|---|---|\n| Python tests | 28 passed |\n| [CI](https://github.com/x/y/actions/runs/71) | Green |\n| [Other](https://github.com/x/y/actions/runs/99) | Green |\n| Hardware | Unverified |"}}),
+        ],
+    );
+    let r = history(root);
+    assert_eq!(
+        r[0]["totals"],
+        json!({"verified":1,"contradicted":1,"unknown":1,"review":3,"files":0})
+    );
+    let rows = r[0]["findings"].as_array().unwrap();
+    assert!(
+        rows.iter()
+            .any(|f| f["verdict"] == "Contradicted"
+                && f["evidence"].to_string().contains("27 passed"))
+    );
+    assert!(
+        rows.iter()
+            .any(|f| f["title"].as_str().unwrap().contains("device"))
+    );
+    assert!(
+        rows.iter()
+            .all(|f| !f["evidence"].as_array().unwrap().is_empty())
+    );
+}
+
+#[test]
+fn empty_and_ambiguous_execution_dont_verify_a_suite() {
+    let dir = project();
+    let root = dir.path();
+    transcript(
+        root,
+        "codex/sessions/b.jsonl",
+        &[
+            json!({"type":"session_meta","payload":{"cwd":root,"id":"demo"}}),
+            json!({"payload":{"type":"user_message","message":"check it"}}),
+            command("pytest; echo done", "1 failed in 0.2s", 0),
+            json!({"payload":{"type":"task_complete","last_agent_message":"Tests passed\nAll tests pass\nModified absent.rs\nNo dependency changes"}}),
+        ],
+    );
+    let r = history(root);
+    assert_eq!(r[0]["totals"]["unknown"], 4);
+    assert_eq!(r[0]["totals"]["verified"], 0);
+    assert_eq!(r[0]["totals"]["contradicted"], 0);
+}
