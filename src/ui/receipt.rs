@@ -43,6 +43,20 @@ pub fn draw(frame: &mut Frame, r: &Receipt, scroll: &mut u16) {
     for test in &r.tests {
         lines.push(Line::from(test.as_str()))
     }
+    if r.not_run.is_empty() {
+        lines.push(
+            Line::from("Not run  ·  No named skips recorded. Full coverage unknown.").yellow(),
+        );
+    }
+    for (label, names, color) in [
+        ("Failed", &r.failed, Color::Red),
+        ("Not run", &r.not_run, Color::Yellow),
+        ("Passed", &r.passed, Color::Green),
+    ] {
+        if !names.is_empty() {
+            lines.push(Line::from(format!("{label}  ·  {}", names.join(", "))).fg(color));
+        }
+    }
     for path in &r.changes {
         lines.push(Line::from(format!("File tool  ·  {path}")))
     }
@@ -73,7 +87,7 @@ pub fn draw(frame: &mut Frame, r: &Receipt, scroll: &mut u16) {
         lines.extend(text.lines().map(|s| Line::from(s.to_owned())));
     };
     if let Some(plan) = r.updates.first() {
-        section("AGENT PLAN  /  first update", plan)
+        section("AGENT INTENT  /  first update", plan)
     }
     if !r.reply.is_empty() {
         section("REPORTED DELIVERY  /  agent reply", &r.reply)
