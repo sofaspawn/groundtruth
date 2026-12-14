@@ -20,8 +20,8 @@ use std::{
     process::ExitCode,
 };
 
-const HELP: &str = "groundtruth                 Browse prompts and receipts
-groundtruth history --json  Print local prompt history and evidence
+const HELP: &str = "groundtruth                 Browse claim ledgers
+groundtruth history --json  Print local ledgers including prompts and replies
 groundtruth init [--codex | --claude | --both | --manual]
     Start a new baseline. Agent flags authorize project hook installation.
 groundtruth run -- cargo test [args...]

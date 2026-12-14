@@ -4,18 +4,26 @@ Groundtruth is a local terminal dashboard for checking coding-agent claims again
 
 ## Get started
 
-Install with a recent stable Rust toolchain and Git on your PATH. From this checkout, run `cargo install --path . --locked`. Run `groundtruth` inside a repository to browse its local prompts. No active agent or setup is required for history.
+Install with a recent stable Rust toolchain and Git on your PATH. From this checkout, run `cargo install --path . --locked`. Run `groundtruth` inside a repository to open the claim ledger. No active agent or setup is required for history.
 
-Select a prompt with the arrow keys and press Enter, or click the row. Its receipt shows the request, reported delivery, command and test evidence, progress updates, and full reply. Esc or right-click returns to the list. Press **r** to refresh or **l** for the live audit.
+Each prompt has a ledger. Select a row and press Enter or click it. Verdicts count recognized claims only. A changed file, skipped job or shell command never earns a successful claim on its own.
 
-### History and receipts
+| View | What to check |
+| --- | --- |
+| **1 Claims** | Contradictions first, followed by unknowns and verified statements. Select a statement to see its source, supporting evidence and limits. |
+| **2 Review** | Missing path mentions, dependency changes without a recognized declaration, test integrity warnings, skipped jobs and coverage gaps. Review items may overlap claims. |
+| **3 Tests** | Per-command results, including named passes, failures and explicit skips where available. Retries stay separate. |
+| **4 Files** | Observed file operations, fingerprints and dependency evidence. |
+
+### Where evidence comes from
 
 Groundtruth reads local Codex JSONL files under `$CODEX_HOME/sessions` and `archived_sessions` (default `~/.codex`), and Claude Code project logs under `$CLAUDE_CONFIG_DIR/projects` (default `~/.claude`). It selects sessions by their recorded working directory. Transcript formats vary by version. Missing, moved, remote or disabled history may leave gaps. Codex subagent logs are excluded.
 
-- **Transcript** receipts show recorded events. A reply is the agent’s account of its work. Command summaries can come from partial output or compound shell commands. A shell exit code may only reflect the last command. Repeated runs can cover the same tests.
-- **Not run** lists explicit skipped, ignored or deselected test names when available. Counts may be available without names. An absent test record leaves coverage unknown.
-- **Audit saved** adds Groundtruth findings frozen at the end of that prompt. Old transcripts cannot reconstruct missing repository snapshots. Live audit separately compares the entire current session with its starting baseline.
-- `groundtruth history --json` prints receipts including prompts and agent replies. Treat its output as sensitive. Groundtruth reads transcripts in memory without copying them into its session directory.
+- **Prompt snapshots** compare the visible files at prompt submission and completion. Live audit uses the pending prompt baseline while it exists and the full session otherwise.
+- **Observed commits** can recover a partial comparison for older sessions. Groundtruth looks for oneline Git log results, resolves hexadecimal IDs locally and compares the first and last observed commits if they form an ancestor range. It never checks out a revision or runs transcript commands. The commits may cover only part of a turn, include unrelated work or omit dirty files. A linked file check verifies only that a regular file existed at the observed commit.
+- **Recorded output** can corroborate a numeric test claim or a linked GitHub Actions run. A pass count is scoped to the matching summary. A shell exit code may reflect only the last step. The output does not prove complete coverage or freshness. A successful workflow may include skipped jobs.
+- **Review signals** use file paths and line patterns in common test files up to 4 MiB. Fewer test declarations, assertions or explicit comparisons, new constant assertions and additional skip markers merit inspection. Refactors can trigger these rules, and they can miss changes in meaning. A path absent from the final reply may have been described without its filename.
+- **Privacy** · `groundtruth history --json` includes the underlying prompt and reply alongside findings, per-command results and verdict totals. Treat the output as sensitive. The TUI keeps transcript text out of the main view and shows relevant excerpts in the evidence pane.
 
 ### Enable new per-prompt audits
 
@@ -49,7 +57,7 @@ groundtruth audit --last
 groundtruth audit --last --json
 ```
 
-Agent Stop hooks supply the summary automatically. The manual command replaces the active set of claims. Both accept one complete statement per line, optionally a Markdown bullet with a trailing period. Supported forms include `Modified path`, `Updated path`, `Edited path`, `Dependencies changed`, `No dependency changes`, `Tests passed`, `Cargo test passed`, and `All tests passed`. Use repository-relative paths without whitespace. Other prose is skipped. A missing recognized claim does not establish that the agent concealed a change.
+Agent Stop hooks supply the summary automatically. The manual command replaces the active set of claims. Both accept one complete statement per line, optionally a Markdown bullet with a trailing period. Supported forms include `Modified path`, `Updated path`, `Edited path`, `Dependencies changed`, `No dependency changes`, `Tests passed`, `Cargo test passed`, and `All tests passed`. Use repository-relative paths without whitespace. The recorder also recognizes numeric counts such as `12 tests passed` and single-path additions and deletions. The [historical ledger](src/history/ledger.rs) additionally reads verification tables, linked artifacts and selected completion statements. Unsupported prose may be skipped. A missing recognized claim does not establish that the agent concealed a change.
 
 **Verified** means the observation supports the scoped statement. **Contradicted** means the evidence conflicts with it. **Unknown** covers incomplete, stale, or insufficient evidence. JSON findings with a null claim are independent observations. Audit exits successfully when it produces a report. Automation should inspect the verdicts.
 
@@ -62,12 +70,13 @@ Agent Stop hooks supply the summary automatically. The manual command replaces t
 | Key | Action |
 | --- | --- |
 | ↑ / ↓ or k / j | Move selection |
-| Enter / Esc | Open receipt or evidence / go back |
+| Enter / Esc | Open ledger or live evidence / go back |
 | Click / right-click | Open a prompt / return to history |
 | r / l | Refresh history / toggle live audit |
 | PgUp / PgDn | Scroll evidence |
-| Tab | Switch between findings and newest-first timeline |
-| v / c | Cycle verdict / category filters |
+| 1–4 / Tab | Select a ledger view / cycle views |
+| Tab in live audit | Switch between findings and newest-first timeline |
+| v / c | Cycle live verdict / category filters |
 | q or Ctrl+C | Exit |
 
 ## Architecture and trade-offs
@@ -80,7 +89,7 @@ Agent Stop hooks supply the summary automatically. The manual command replaces t
 
 Session records include paths, fingerprints, dependency names and value hashes, agent session IDs, tool names, recognized claims, timestamps, and command metadata. Raw summaries, source contents, and tool payloads are discarded. Records remain local until removed. Treat them as private. Anyone with write access to this directory can alter evidence.
 
-The initial slice leaves source diffs, symbol and caller analysis, test weakening, compiler policy checks, and browsable history for later work.
+Full source diffs, symbol and caller analysis, and compiler policy checks remain outside this slice.
 
 ## Development
 
