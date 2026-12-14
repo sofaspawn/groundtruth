@@ -66,3 +66,23 @@ pub fn finish(repo: &Repo, id: &str, turn: &str) -> Result<()> {
     fs::rename(tmp, dir.join(p.key))?;
     Ok(())
 }
+
+/// During a prompt, exclude claims and stale test results from earlier prompts.
+pub fn scope_live(repo: &Repo, session: &mut Session) -> Result<bool> {
+    let _lock = repo.lock()?;
+    let path = repo.data.join("pending");
+    if !path.exists() {
+        return Ok(false);
+    }
+    let p: Pending = serde_json::from_slice(&fs::read(path)?)?;
+    if p.session != session.id {
+        return Ok(false);
+    }
+    ensure!(
+        p.offset <= session.events.len(),
+        "Prompt updated during inspection"
+    );
+    session.baseline = p.baseline;
+    session.events.drain(..p.offset);
+    Ok(true)
+}

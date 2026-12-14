@@ -1,5 +1,5 @@
 use super::state::App;
-use crate::model::{EventKind, Verdict};
+use crate::model::EventKind;
 use ratatui::{
     prelude::*,
     widgets::{Block, List, ListItem, Paragraph, Wrap},
@@ -34,7 +34,7 @@ fn label(event: &EventKind) -> String {
 
 pub fn draw(frame: &mut Frame, app: &mut App) {
     let [header, body, footer] = Layout::vertical([
-        Constraint::Length(2),
+        Constraint::Length(3),
         Constraint::Min(1),
         Constraint::Length(1),
     ])
@@ -69,6 +69,17 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         );
         return;
     };
+    let totals = crate::model::Totals::count(&report.findings);
+    frame.render_widget(
+        Line::from(vec![
+            format!("  {} files   ", totals.files).cyan(),
+            format!("{} verified   ", totals.verified).green(),
+            format!("{} contradicted   ", totals.contradicted).red(),
+            format!("{} unknown   ", totals.unknown).yellow(),
+            format!("{} review", totals.review).light_magenta(),
+        ]),
+        Rect::new(header.x, header.y + 1, header.width, 1),
+    );
     let (area, detail) = if app.expanded && !app.timeline {
         let [a, b] =
             Layout::vertical([Constraint::Percentage(42), Constraint::Percentage(58)]).areas(body);
@@ -98,21 +109,13 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
             findings
                 .iter()
                 .map(|f| {
-                    let color = match f.verdict {
-                        Verdict::Verified => Color::Green,
-                        Verdict::Contradicted => Color::Red,
-                        Verdict::Unknown => Color::Yellow,
-                    };
+                    let (label, color) = super::receipt::badge(f);
                     ListItem::new(Line::from(vec![
-                        format!("{:<15}", format!("{:?}", f.verdict))
-                            .fg(color)
-                            .bold(),
+                        format!("{label:<16}").fg(color).bold(),
                         format!("{:<15}", f.category).cyan(),
                         f.title.clone().into(),
                         if f.category == "Tests" {
                             format!("  ·  {}", f.explanation).fg(color)
-                        } else if f.claim.is_none() {
-                            "  ·  observed".dark_gray()
                         } else {
                             Span::raw("")
                         },

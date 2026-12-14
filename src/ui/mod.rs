@@ -37,7 +37,7 @@ pub fn run(repo: Repo) -> Result<()> {
     let (inspect_now, inspections) = mpsc::sync_channel(1);
     thread::spawn(move || {
         while inspections.recv().is_ok() {
-            let report = inspect(&repo).map_err(|e| format!("{e:#}"));
+            let report = inspect(&repo, true).map_err(|e| format!("{e:#}"));
             if send.send(report).is_err() {
                 break;
             }

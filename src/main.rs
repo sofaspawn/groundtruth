@@ -28,14 +28,19 @@ groundtruth run -- cargo test [args...]
 groundtruth summary 'Tests passed'   Read one statement per line or pipe stdin
 groundtruth audit --last [--json]";
 
-fn inspect(repo: &Repo) -> Result<Report> {
-    let session = repo.latest()?;
+fn inspect(repo: &Repo, live: bool) -> Result<Report> {
+    let mut session = repo.latest()?;
+    let active = live && turn::scope_live(repo, &mut session)?;
     let snapshot = repo.snapshot()?;
     let latest = repo.latest()?;
     if session.id != latest.id || session.events.len() != latest.events.len() {
         bail!("Session updated during inspection. Retrying on next refresh.");
     }
-    Ok(rules::audit(session, &snapshot))
+    let mut report = rules::audit(session, &snapshot);
+    if active {
+        report.status = "Current prompt"
+    }
+    Ok(report)
 }
 
 fn main() -> Result<ExitCode> {
@@ -99,7 +104,7 @@ fn main() -> Result<ExitCode> {
             repo.record(&s.id, EventKind::Summary(claims))?;
         }
         ["audit", "--last"] | ["audit", "--last", "--json"] => {
-            let report = inspect(&repo)?;
+            let report = inspect(&repo, false)?;
             if args.len() == 3 {
                 println!("{}", serde_json::to_string_pretty(&report)?);
             } else {
