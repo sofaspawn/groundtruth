@@ -80,8 +80,12 @@ pub fn run(repo: Repo) -> Result<()> {
                             match key.code {
                                 KeyCode::Up | KeyCode::Char('k') => view.move_by(-1),
                                 KeyCode::Down | KeyCode::Char('j') => view.move_by(1),
-                                KeyCode::PageUp => view.scroll = view.scroll.saturating_sub(6),
-                                KeyCode::PageDown => view.scroll = view.scroll.saturating_add(6),
+                                KeyCode::PageUp => {
+                                    view.scroll = view.scroll.saturating_sub(view.page)
+                                }
+                                KeyCode::PageDown => {
+                                    view.scroll = view.scroll.saturating_add(view.page)
+                                }
                                 KeyCode::Tab | KeyCode::Right => view.switch(view.tab + 1),
                                 KeyCode::BackTab | KeyCode::Left => view.switch(view.tab + 3),
                                 KeyCode::Char(n @ '1'..='4') => {

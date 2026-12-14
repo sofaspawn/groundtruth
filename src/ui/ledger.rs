@@ -10,6 +10,7 @@ pub struct Ledger {
     pub rows: Rect,
     pub tabs: [Rect; 4],
     pub scroll: u16,
+    pub page: u16,
     pub count: usize,
 }
 

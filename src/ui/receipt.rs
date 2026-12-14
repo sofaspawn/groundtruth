@@ -44,7 +44,7 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
     );
     let n = &r.totals;
     let files = if r.range.is_some() || r.captured {
-        format!("{} changed files", n.files)
+        format!("{} files changed", n.files)
     } else {
         "file delta unknown".into()
     };
@@ -53,7 +53,7 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
         .last()
         .and_then(|run| {
             run.passed
-                .map(|n| format!("   ·   Last output  {n} passed  {} failed", run.failed))
+                .map(|n| format!("  ·  Last  {n} passed  {} failed", run.failed))
         })
         .unwrap_or_default();
     frame.render_widget(
@@ -68,7 +68,7 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
             ]),
             Line::from(vec![
                 format!(
-                    " {files}   ·   {} commands   ·   {} nonzero",
+                    " {files}  ·  {} commands  ·  {} nonzero",
                     r.commands, r.failures
                 )
                 .gray(),
@@ -96,6 +96,7 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
         Layout::vertical([Constraint::Percentage(48), Constraint::Percentage(52)])
     };
     let [left, right] = layout.areas(body);
+    state.page = right.height.saturating_sub(3).max(1);
     let mut rows: Vec<_> = r
         .findings
         .iter()
@@ -184,6 +185,10 @@ fn detail(frame: &mut Frame, area: Rect, f: &Finding, scroll: &mut u16) {
         Line::default(),
         Line::from("EVIDENCE").cyan().bold(),
     ];
+    if area.height < 10 {
+        lines.remove(3);
+        lines.remove(1);
+    }
     for e in &f.evidence {
         if let Some(path) = &e.path {
             lines.push(Line::from(format!("• {path}")).cyan())
