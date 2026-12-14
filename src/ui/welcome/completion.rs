@@ -1,4 +1,7 @@
-use std::fs;
+use std::{
+    fs,
+    sync::mpsc::{self, Receiver, TryRecvError},
+};
 
 // Preserve how the user spelled the parent, including ~/ and ../.
 pub(super) fn split(input: &str) -> (&str, &str) {
@@ -29,8 +32,6 @@ fn directories(parent: &str) -> Vec<String> {
     names.sort_unstable();
     names
 }
-
-use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 #[derive(Default)]
 pub(super) struct Completion {
@@ -77,14 +78,18 @@ impl Completion {
         } else if self.prefix.as_deref() != Some(prefix) {
             self.prefix = Some(prefix.into());
             self.selected = None;
+            let folded = prefix.to_lowercase();
             self.matches = self
                 .names
                 .iter()
                 .filter(|s| {
-                    s.starts_with(prefix) && (!s.starts_with('.') || prefix.starts_with('.'))
+                    (!s.starts_with('.') || prefix.starts_with('.'))
+                        && (s.starts_with(prefix) || s.to_lowercase().starts_with(&folded))
                 })
                 .cloned()
                 .collect();
+            self.matches
+                .sort_by_key(|s| (!s.starts_with(prefix), s.to_lowercase() != folded));
         }
     }
 }
