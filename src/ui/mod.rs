@@ -23,8 +23,8 @@ pub fn run() -> Result<()> {
     let result = (|| {
         crossterm::execute!(std::io::stdout(), EnableMouseCapture, EnableBracketedPaste)?;
         let mut welcome = welcome::Welcome::default();
-        while let Some((repo, _installed)) = welcome.choose(&mut terminal)? {
-            if dashboard(&mut terminal, repo)? {
+        while let Some((repo, installed)) = welcome.choose(&mut terminal)? {
+            if dashboard(&mut terminal, repo, installed)? {
                 break;
             }
         }
@@ -39,7 +39,7 @@ pub fn run() -> Result<()> {
     result
 }
 
-fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo) -> Result<bool> {
+fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo, installed: bool) -> Result<bool> {
     let project = repo
         .root
         .file_name()
@@ -47,7 +47,10 @@ fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo) -> Result<bool
         .to_string_lossy()
         .into_owned();
     let mut live = false;
-    let mut browser = home::Browser::default();
+    let mut browser = home::Browser {
+        installed,
+        ..Default::default()
+    };
     let (results, history) = mpsc::channel();
     let (reload, requests) = mpsc::sync_channel(1);
     let source = repo.clone();

@@ -3,7 +3,7 @@ use ratatui::{
     widgets::{Paragraph, Wrap},
 };
 
-pub fn draw(frame: &mut Frame, project: &str) -> Rect {
+pub fn draw(frame: &mut Frame, project: &str, installed: bool) -> Rect {
     let [banner, body, footer] = Layout::vertical([
         Constraint::Length(6),
         Constraint::Min(1),
@@ -15,10 +15,11 @@ pub fn draw(frame: &mut Frame, project: &str) -> Rect {
         Paragraph::new(vec![
             Line::from(vec!["  ▛▀▀▀▜   ".cyan(), "GROUNDTRUTH".bold().white()]),
             Line::from(vec!["  ▌ ✓ ▐   ".cyan(), project.cyan().bold()]),
-            Line::from(vec![
-                "  ▙▄▟▄▟   ".cyan(),
-                "Check agent claims against commands and repository changes.".gray(),
-            ]),
+            if installed {
+                Line::from("  Hooks saved · Review /hooks and start a new agent session.").yellow()
+            } else {
+                Line::from("  Browse claims or open live monitoring with l.").gray()
+            },
             Line::default(),
             Line::from(vec![
                 "  ✓ Verified   ".green(),
@@ -30,10 +31,8 @@ pub fn draw(frame: &mut Frame, project: &str) -> Rect {
         banner,
     );
     frame.render_widget(
-        Paragraph::new(
-            " ↑↓ Select   Enter/click Ledger     r  Refresh     l  Live audit     q  Quit",
-        )
-        .cyan(),
+        Paragraph::new(" Esc Projects   j/k Move   Enter Ledger   r Refresh   l Live   q Quit")
+            .cyan(),
         footer,
     );
     body
@@ -49,6 +48,7 @@ use ratatui::widgets::{Block, List, ListItem, ListState};
 #[derive(Default)]
 pub struct Browser {
     pub history: Option<History>,
+    pub installed: bool,
     pub selection: ListState,
     pub rows: Rect,
     pub ledger: Option<super::ledger::Ledger>,
@@ -75,7 +75,7 @@ impl Browser {
         {
             return super::receipt::draw(frame, r, scroll);
         }
-        let area = draw(frame, project);
+        let area = draw(frame, project, self.installed);
         let Some(history) = &self.history else {
             return message(frame, area, "Reading local Codex and Claude Code history…");
         };
@@ -83,7 +83,7 @@ impl Browser {
             return message(
                 frame,
                 area,
-                "No local prompts found for this repository.\n\nStart Codex or Claude Code here, then refresh. For live file and test checks, run groundtruth init in another pane.",
+                "No local prompts found for this repository.\n\nStart Codex or Claude Code here, then refresh. Press l to see live file changes and test results.",
             );
         }
         let title = format!(
