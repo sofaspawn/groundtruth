@@ -70,7 +70,7 @@ fn files(ctx: &Context, out: &mut Vec<Finding>) {
         }
         let known = ctx.current.contains_key(path);
         out.push(Finding {
-            category: "Files",
+            category: "Files".into(),
             claim: Some(claim.clone()),
             title: format!("Modified {path}"),
             verdict: if known {
@@ -93,7 +93,7 @@ fn files(ctx: &Context, out: &mut Vec<Finding>) {
                         format!("Unchanged SHA-256 {}", f.digest)
                     }),
             }],
-            limitation: FILE_LIMIT,
+            limitation: FILE_LIMIT.into(),
         });
     }
     for &path in &ctx.changed {
@@ -115,7 +115,7 @@ fn files(ctx: &Context, out: &mut Vec<Finding>) {
             "Observed change without a matching recognized file claim."
         };
         out.push(Finding {
-            category: "Files",
+            category: "Files".into(),
             claim,
             title: format!("{change} {path}"),
             verdict: Verdict::Verified,
@@ -128,7 +128,7 @@ fn files(ctx: &Context, out: &mut Vec<Finding>) {
                     after.map_or("absent", |v| &v.digest)
                 ),
             }],
-            limitation: FILE_LIMIT,
+            limitation: FILE_LIMIT.into(),
         });
     }
 }
@@ -221,13 +221,13 @@ fn dependencies(ctx: &Context, out: &mut Vec<Finding>) {
             Verdict::Contradicted
         };
         out.push(Finding {
-            category: "Dependencies",
+            category: "Dependencies".into(),
             title: if expected { "Dependency changes" } else { "Dependencies unchanged" }.into(),
             claim,
             verdict,
             explanation: "Compared declared dependencies with the session baseline.".into(),
             evidence: evidence.clone(),
-            limitation: "Standard Cargo and package.json dependency tables only. Excludes lockfiles, patches and resolved versions.",
+            limitation: "Standard Cargo and package.json dependency tables only. Excludes lockfiles, patches and resolved versions.".into(),
         });
     }
 }
@@ -353,13 +353,13 @@ fn tests(ctx: &Context, out: &mut Vec<Finding>) {
             _ => "Recorded tests passed",
         };
         out.push(Finding {
-            category: "Tests",
+            category: "Tests".into(),
             claim,
             verdict,
             title: title.into(),
             explanation: reason.into(),
             evidence,
-            limitation: "Latest eligible Cargo run and standard libtest output only. Filters, ignored tests, environment and transient edits can limit coverage.",
+            limitation: "Latest eligible Cargo run and standard libtest output only. Filters, ignored tests, environment and transient edits can limit coverage.".into(),
         });
     }
 }

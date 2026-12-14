@@ -148,7 +148,7 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
             lines.extend(e.detail.lines().map(Line::from));
         }
         lines.push(Line::default());
-        lines.push(Line::from(f.limitation).yellow());
+        lines.push(Line::from(f.limitation.as_str()).yellow());
         let width = usize::from(area.width.saturating_sub(2).max(1));
         let rows: usize = lines
             .iter()

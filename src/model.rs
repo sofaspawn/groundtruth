@@ -57,28 +57,28 @@ pub enum Claim {
     AllTestsPassed,
 }
 
-#[derive(Debug, Serialize, PartialEq, Clone, Copy)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone, Copy)]
 pub enum Verdict {
     Verified,
     Contradicted,
     Unknown,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Evidence {
     pub path: Option<String>,
     pub detail: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Finding {
-    pub category: &'static str,
+    pub category: String,
     pub claim: Option<Claim>,
     pub verdict: Verdict,
     pub title: String,
     pub explanation: String,
     pub evidence: Vec<Evidence>,
-    pub limitation: &'static str,
+    pub limitation: String,
 }
 
 #[derive(Debug, Serialize)]
