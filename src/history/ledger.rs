@@ -22,7 +22,7 @@ fn statement(line: usize, text: &str, title: String) -> Finding {
 
 fn table(text: &str) -> Option<(&str, &str)> {
     let (name, result) = text
-        .strip_prefix('|')?
+        .trim_start_matches('|')
         .trim_end_matches('|')
         .split_once('|')?;
     let result = result
@@ -45,16 +45,7 @@ fn table(text: &str) -> Option<(&str, &str)> {
 
 pub fn evaluate(repo: &Repo, r: &mut Receipt) {
     skipped_jobs(r);
-    let mut fenced = false;
-    for (i, line) in r.reply.lines().enumerate() {
-        let text = line.trim();
-        if text.starts_with("```") {
-            fenced = !fenced;
-            continue;
-        }
-        if fenced || text.is_empty() {
-            continue;
-        }
+    for (i, text) in crate::markdown::lines(&r.reply) {
         let plain = text.trim_start_matches("- ").replace("**", "");
         let lower = plain.trim_end_matches('.').to_ascii_lowercase();
         if let Some(f) = artifact(repo, r, i + 1, text) {

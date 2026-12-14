@@ -1,6 +1,7 @@
 mod claims;
 mod history;
 mod hooks;
+mod markdown;
 mod projects;
 mod revisions;
 mod test_signals;

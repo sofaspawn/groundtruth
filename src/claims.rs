@@ -3,7 +3,7 @@ use crate::model::Claim;
 // Match whole statements only. A substring inside a negation is not a claim.
 pub fn extract(summary: &str) -> Vec<Claim> {
     let mut claims = Vec::new();
-    for line in summary.lines() {
+    for (_, line) in crate::markdown::lines(summary) {
         let line = line
             .trim()
             .trim_start_matches("- ")
