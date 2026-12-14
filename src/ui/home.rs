@@ -4,7 +4,7 @@ use ratatui::{
     widgets::{Paragraph, Wrap},
 };
 
-pub fn draw(frame: &mut Frame, project: &str, installed: bool) -> Rect {
+pub fn draw(frame: &mut Frame, project: &str, installed: bool, monitor: &str) -> Rect {
     let [banner, body, footer] = Layout::vertical([
         Constraint::Length(6),
         Constraint::Min(1),
@@ -16,12 +16,12 @@ pub fn draw(frame: &mut Frame, project: &str, installed: bool) -> Rect {
         Paragraph::new(vec![
             Line::from(vec![brand(), "  /  ".fg(MUTED), project.white().bold()]),
             Line::default(),
+            Line::from(monitor).fg(MINT),
             if installed {
                 Line::from("  Hooks saved · Review /hooks and start a new agent session.").yellow()
             } else {
-                Line::from("  Browse claims or open live monitoring with l.").gray()
+                Line::default()
             },
-            Line::default(),
             Line::from(vec![
                 "  ✓ Verified   ".green(),
                 "× Contradicted   ".red(),
@@ -65,6 +65,7 @@ use ratatui::widgets::{Block, List, ListItem, ListState};
 pub struct Browser {
     pub history: Option<History>,
     pub installed: bool,
+    pub monitor: String,
     pub selection: ListState,
     pub rows: Rect,
     pub ledger: Option<super::ledger::Ledger>,
@@ -91,7 +92,7 @@ impl Browser {
         {
             return super::receipt::draw(frame, r, scroll);
         }
-        let area = draw(frame, project, self.installed);
+        let area = draw(frame, project, self.installed, &self.monitor);
         let Some(history) = &self.history else {
             return message(frame, area, "Reading local Codex and Claude Code history…");
         };

@@ -49,6 +49,7 @@ fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo, installed: boo
     let mut live = false;
     let mut browser = home::Browser {
         installed,
+        monitor: "Checking repository…".into(),
         ..Default::default()
     };
     let (results, history) = mpsc::channel();
@@ -76,7 +77,7 @@ fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo, installed: boo
     let mut dirty = true;
     let mut next = Instant::now();
     loop {
-        if live && Instant::now() >= next {
+        if (live || browser.ledger.is_none()) && Instant::now() >= next {
             let _ = inspect_now.try_send(());
             next = Instant::now() + Duration::from_secs(2);
         }
@@ -86,6 +87,20 @@ fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo, installed: boo
             dirty = true;
         }
         if let Ok(update) = receive.try_recv() {
+            browser.monitor = match &update {
+                Ok(report) => {
+                    let n = crate::model::Totals::count(&report.findings);
+                    format!(
+                        "● {}  ·  {}  ·  {} events  ·  {} files changed  ·  {} review",
+                        report.provider,
+                        report.status,
+                        report.timeline.len(),
+                        n.files,
+                        n.review
+                    )
+                }
+                Err(_) => "Inspection unavailable · Press l for details".into(),
+            };
             app.update(update);
             dirty = true;
         }
