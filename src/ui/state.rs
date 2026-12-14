@@ -1,4 +1,4 @@
-use crate::model::{Report, Verdict};
+use crate::model::{Finding, Report, Verdict};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::widgets::ListState;
 
@@ -11,9 +11,15 @@ pub struct App {
     pub scroll: u16,
     pub timeline: bool,
     pub filter: Option<Verdict>,
+    pub category: Option<&'static str>,
 }
 
 impl App {
+    pub fn visible(&self, finding: &Finding) -> bool {
+        self.filter.is_none_or(|v| v == finding.verdict)
+            && self.category.is_none_or(|c| c == finding.category)
+    }
+
     pub fn update(&mut self, result: Result<Report, String>) {
         match result {
             Ok(r) => {
@@ -24,9 +30,25 @@ impl App {
                 {
                     *self = Self::default()
                 }
+                let mut index = self.list.selected().unwrap_or(0);
+                if !self.timeline
+                    && let Some(old) = &self.report
+                    && let Some(previous) =
+                        old.findings.iter().filter(|f| self.visible(f)).nth(index)
+                {
+                    if let Some(position) =
+                        r.findings.iter().filter(|f| self.visible(f)).position(|f| {
+                            f.category == previous.category && f.title == previous.title
+                        })
+                    {
+                        index = position;
+                    } else {
+                        self.scroll = 0;
+                    }
+                }
                 self.report = Some(r);
                 self.error = None;
-                self.select(self.list.selected().unwrap_or(0));
+                self.select(index);
             }
             Err(e) => {
                 self.error = Some(e);
@@ -40,10 +62,7 @@ impl App {
             if self.timeline {
                 r.timeline.len()
             } else {
-                r.findings
-                    .iter()
-                    .filter(|f| self.filter.is_none_or(|v| v == f.verdict))
-                    .count()
+                r.findings.iter().filter(|f| self.visible(f)).count()
             }
         });
         self.list.select((count > 0).then(|| index.min(count - 1)));
@@ -59,6 +78,16 @@ impl App {
                 self.timeline = !self.timeline;
                 self.expanded = false;
                 self.select(0)
+            }
+            Char('c') => {
+                self.category = match self.category {
+                    None => Some("Tests"),
+                    Some("Tests") => Some("Files"),
+                    Some("Files") => Some("Dependencies"),
+                    _ => None,
+                };
+                self.timeline = false;
+                self.select(0);
             }
             Char('v') => {
                 self.filter = match self.filter {

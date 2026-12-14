@@ -57,7 +57,7 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     );
     frame.render_widget(
         Line::from(
-            " ↑↓ move   Enter evidence   PgUp/Dn scroll   Tab timeline   v verdict   q quit",
+            " ↑↓ move  Enter details  PgUp/Dn scroll  Tab view  v verdict  c category  q quit",
         )
         .dark_gray(),
         footer,
@@ -78,11 +78,7 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     } else {
         (body, None)
     };
-    let findings: Vec<_> = report
-        .findings
-        .iter()
-        .filter(|f| app.filter.is_none_or(|v| f.verdict == v))
-        .collect();
+    let findings: Vec<_> = report.findings.iter().filter(|f| app.visible(f)).collect();
     let (title, items): (String, Vec<ListItem>) = if app.timeline {
         (
             " Timeline · newest first ".into(),
@@ -96,7 +92,11 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     } else {
         let filter = app.filter.map_or("All".into(), |v| format!("{v:?}"));
         (
-            format!(" Findings · {filter} · {} ", findings.len()),
+            format!(
+                " {} · {filter} · {} ",
+                app.category.unwrap_or("Findings"),
+                findings.len()
+            ),
             findings
                 .iter()
                 .map(|f| {

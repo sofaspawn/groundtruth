@@ -77,6 +77,8 @@ mod tests {
             (KeyCode::Char('v'), "No recorded Cargo test run"),
             (KeyCode::Tab, "Timeline"),
             (KeyCode::Tab, "Findings"),
+            (KeyCode::Char('c'), "Tests · Unknown"),
+            (KeyCode::Char('c'), "No matching findings"),
         ] {
             assert!(!app.key(KeyEvent::new(key, KeyModifiers::NONE)));
             terminal
