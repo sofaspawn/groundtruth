@@ -188,3 +188,51 @@ impl Welcome {
         }
     }
 }
+
+impl Welcome {
+    pub(super) fn draw(&mut self, frame: &mut Frame) {
+        let screen = frame.area();
+        let w = screen.width.saturating_sub(4).min(86);
+        let h = screen.height.saturating_sub(2).min(32);
+        let area = Rect::new((screen.width - w) / 2, (screen.height - h) / 2, w, h);
+        let banner = if w >= 67 && h >= 20 {
+            8
+        } else if w < 67 {
+            3
+        } else {
+            2
+        };
+        let [top, body, notice, footer] = Layout::vertical([
+            Constraint::Length(banner),
+            Constraint::Min(1),
+            Constraint::Length(if self.error.is_some() { 2 } else { 1 }),
+            Constraint::Length(1),
+        ])
+        .areas(area);
+        masthead(frame, top);
+        let block = Block::bordered()
+            .border_type(ratatui::widgets::BorderType::Rounded)
+            .border_style(Style::new().fg(EDGE))
+            .title(self.title().fg(MINT).bold());
+        let inner = block.inner(body).inner(Margin {
+            horizontal: 1,
+            vertical: 0,
+        });
+        frame.render_widget(block, body);
+        match self.page {
+            Page::Projects => self.project_list(frame, inner),
+            Page::Directory => self.directory(frame, inner),
+            Page::Setup => self.setup(frame, inner),
+            Page::Permission | Page::Remove => self.confirm(frame, inner),
+        }
+        if let Some(msg) = self.busy {
+            frame.render_widget(Line::from(msg).fg(MINT).centered(), notice);
+        } else if let Some(msg) = &self.error {
+            frame.render_widget(
+                Paragraph::new(msg.as_str()).red().wrap(Wrap { trim: true }),
+                notice,
+            );
+        }
+        frame.render_widget(self.hints(w < 65), footer);
+    }
+}
