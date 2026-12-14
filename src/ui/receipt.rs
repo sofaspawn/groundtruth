@@ -1,134 +1,193 @@
-use crate::history::Receipt;
+use super::ledger::{Ledger, TABS};
+use crate::{
+    history::Receipt,
+    model::{Finding, Verdict},
+};
 use ratatui::{
     prelude::*,
-    widgets::{Block, Paragraph, Wrap},
+    widgets::{Block, List, ListItem, Paragraph, Wrap},
 };
 
-pub fn draw(frame: &mut Frame, r: &Receipt, scroll: &mut u16) {
-    let [header, body, footer] = Layout::vertical([
+pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
+    let [header, stats, tabs, body, keys] = Layout::vertical([
+        Constraint::Length(3),
+        Constraint::Length(2),
         Constraint::Length(2),
         Constraint::Min(1),
         Constraint::Length(1),
     ])
     .margin(1)
     .areas(frame.area());
+    let scope = r.range.as_deref().unwrap_or(if r.incomplete {
+        "Partial record"
+    } else {
+        "Local evidence"
+    });
     frame.render_widget(
-        Line::from(vec![
-            " ✓  RECEIPT ".on_cyan().black().bold(),
-            format!("   {}   ·   {}", r.provider, r.at).cyan(),
+        Paragraph::new(vec![
+            Line::from(vec![
+                "  GROUNDTRUTH  ".on_cyan().black().bold(),
+                format!(
+                    "   {}   /   {}   /   {scope}",
+                    r.provider,
+                    r.at.get(..16).unwrap_or(&r.at).replace('T', " ")
+                )
+                .gray(),
+            ]),
+            Line::from(preview(&r.prompt, header.width.into()))
+                .bold()
+                .white(),
         ]),
         header,
     );
-    let mut lines = vec![
-        Line::from("REQUEST").cyan().bold(),
-        Line::from(preview(&r.prompt, 120)),
-        Line::default(),
-        Line::from("REPORTED DELIVERY").cyan().bold(),
-        Line::from(if r.reply.is_empty() {
-            "No final reply recorded".into()
-        } else {
-            preview(&r.reply, 120)
-        }),
-        Line::default(),
-        Line::from("EXECUTION EVIDENCE").cyan().bold(),
-        Line::from(format!(
-            "{} shell commands   ·   {} nonzero exits",
-            r.commands, r.failures
-        )),
-    ];
-    if r.tests.is_empty() && r.findings.is_empty() {
-        lines.push(Line::from("No recognized test results. Execution unknown.").yellow())
-    }
-    for test in &r.tests {
-        lines.push(Line::from(test.as_str()))
-    }
-    if r.not_run.is_empty() {
-        lines.push(
-            Line::from("Not run  ·  No named skips recorded. Full coverage unknown.").yellow(),
-        );
-    }
-    for (label, names, color) in [
-        ("Failed", &r.failed, Color::Red),
-        ("Not run", &r.not_run, Color::Yellow),
-        ("Passed", &r.passed, Color::Green),
-    ] {
-        if !names.is_empty() {
-            lines.push(Line::from(format!("{label}  ·  {}", names.join(", "))).fg(color));
-        }
-    }
-    for path in &r.changes {
-        lines.push(Line::from(format!("File tool  ·  {path}")))
-    }
-    if r.findings.is_empty() {
-        lines.push(
-            Line::from("Transcript only. File differences and test freshness are unknown.")
-                .yellow(),
-        );
-    } else {
-        lines.push(Line::default());
-        lines.push(Line::from("GROUNDTRUTH  /  at completion").cyan().bold());
-        for f in &r.findings {
-            let color = match f.verdict {
-                crate::model::Verdict::Verified => Color::Green,
-                crate::model::Verdict::Unknown => Color::Yellow,
-                crate::model::Verdict::Contradicted => Color::Red,
-            };
-            lines.push(Line::from(format!("{:?}  ·  {}", f.verdict, f.title)).fg(color));
-            lines.push(Line::from(f.explanation.as_str()));
-        }
-    }
-    if r.incomplete {
-        lines.push(Line::from("Partial record or missing final reply.").yellow())
-    }
-    let mut section = |title: &'static str, text: &str| {
-        lines.push(Line::default());
-        lines.push(Line::from(title).cyan().bold());
-        lines.extend(text.lines().map(|s| Line::from(s.to_owned())));
-    };
-    if let Some(plan) = r.updates.first() {
-        section("AGENT INTENT  /  first update", plan)
-    }
-    if !r.reply.is_empty() {
-        section("FULL AGENT REPLY", &r.reply)
-    }
-    section("FULL PROMPT", &r.prompt);
-    if r.updates.len() > 1 {
-        section("PROGRESS UPDATES", &r.updates[1..].join("\n\n"))
-    }
-    for f in &r.findings {
-        lines.push(Line::default());
-        lines.push(
-            Line::from(format!("EVIDENCE  /  {}", f.title))
-                .cyan()
-                .bold(),
-        );
-        for e in &f.evidence {
-            if let Some(path) = &e.path {
-                lines.push(Line::from(path.as_str()).bold())
-            }
-            lines.extend(e.detail.lines().map(Line::from));
-        }
-        lines.push(Line::from(f.limitation.as_str()).yellow());
-    }
-    let text = Paragraph::new(lines)
-        .wrap(Wrap { trim: true })
-        .block(Block::bordered().border_style(Style::new().dark_gray()));
-    let max = text
-        .line_count(body.width)
-        .saturating_sub(body.height.into())
-        .min(u16::MAX as usize) as u16;
-    *scroll = (*scroll).min(max);
-    frame.render_widget(text.scroll((*scroll, 0)), body);
+    let n = &r.totals;
     frame.render_widget(
-        Line::from(format!(
-            " Esc  Prompts     ↑↓  Scroll     PgUp/Dn  Page     q  Quit     {}% ",
-            u32::from(*scroll) * 100 / u32::from(max.max(1))
-        ))
-        .cyan(),
-        footer,
+        Line::from(vec![
+            format!(" ✓ {} verified    ", n.verified).green().bold(),
+            format!("× {} contradicted    ", n.contradicted)
+                .red()
+                .bold(),
+            format!("? {} unknown    ", n.unknown).yellow().bold(),
+            format!("! {} review    ", n.review).light_magenta().bold(),
+            format!(
+                "{} commands   {} nonzero   {} changed files",
+                r.commands, r.failures, n.files
+            )
+            .gray(),
+        ]),
+        stats,
+    );
+    state.tabs = Layout::horizontal([Constraint::Ratio(1, 4); 4]).areas(tabs);
+    for (i, name) in TABS.iter().enumerate() {
+        let count = r.findings.iter().filter(|f| Ledger::matches(i, f)).count();
+        let tab = Line::from(format!(" {}  {name}  {count} ", i + 1)).centered();
+        frame.render_widget(
+            if state.tab == i {
+                tab.black().on_cyan().bold()
+            } else {
+                tab.cyan()
+            },
+            state.tabs[i],
+        );
+    }
+    let layout = if body.width >= 102 {
+        Layout::horizontal([Constraint::Percentage(51), Constraint::Percentage(49)])
+    } else {
+        Layout::vertical([Constraint::Percentage(48), Constraint::Percentage(52)])
+    };
+    let [left, right] = layout.areas(body);
+    let mut rows: Vec<_> = r
+        .findings
+        .iter()
+        .filter(|f| Ledger::matches(state.tab, f))
+        .collect();
+    if state.tab == 0 {
+        rows.sort_by_key(|f| match f.verdict {
+            Verdict::Contradicted => 0,
+            Verdict::Unknown => 1,
+            Verdict::Verified => 2,
+        })
+    }
+    state.count = rows.len();
+    if state.list.selected().is_none_or(|i| i >= state.count) {
+        state.select(0)
+    }
+    let block = Block::bordered()
+        .title(format!(" {} ", TABS[state.tab]))
+        .border_style(Style::new().dark_gray());
+    state.rows = block.inner(left);
+    let items = rows.iter().map(|f| {
+        let (label, color) = badge(f);
+        ListItem::new(Line::from(vec![
+            format!("{label:<15}").fg(color).bold(),
+            f.title.as_str().white(),
+        ]))
+    });
+    frame.render_stateful_widget(
+        List::new(items)
+            .block(block)
+            .highlight_symbol(" › ")
+            .highlight_style(Style::new().bg(Color::Rgb(31, 55, 71)).bold()),
+        left,
+        &mut state.list,
+    );
+    if let Some(f) = state.list.selected().and_then(|i| rows.get(i)) {
+        detail(frame, right, f, &mut state.scroll);
+    } else {
+        let msg = [
+            "No supported claims in this reply.",
+            "No review flags in available evidence.",
+            "No recorded test results.",
+            "No recorded file differences.",
+        ][state.tab];
+        frame.render_widget(
+            Paragraph::new(msg).wrap(Wrap { trim: true }).gray(),
+            state.rows,
+        );
+        frame.render_widget(
+            Paragraph::new("Missing evidence cannot establish success.")
+                .wrap(Wrap { trim: true })
+                .yellow(),
+            right,
+        );
+    }
+    frame.render_widget(
+        Line::from(" Esc  Back    1–4 / Tab  View    ↑↓  Select    PgUp/Dn  Evidence    q  Quit")
+            .cyan(),
+        keys,
     );
 }
 
+fn badge(f: &Finding) -> (&'static str, Color) {
+    if f.claim.is_none() {
+        return match f.category.as_str() {
+            "Runs" => ("• Output", Color::Cyan),
+            "Files" => ("• Change", Color::Cyan),
+            "Gaps" => ("– Gap", Color::Yellow),
+            _ => ("! Review", Color::LightMagenta),
+        };
+    }
+    match f.verdict {
+        Verdict::Verified => ("✓ Verified", Color::Green),
+        Verdict::Contradicted => ("× Contradicted", Color::Red),
+        Verdict::Unknown => ("? Unknown", Color::Yellow),
+    }
+}
+
+fn detail(frame: &mut Frame, area: Rect, f: &Finding, scroll: &mut u16) {
+    let (label, color) = badge(f);
+    let mut lines = vec![
+        Line::from(f.title.as_str()).bold().white(),
+        Line::default(),
+        Line::from(f.explanation.as_str()).fg(color),
+        Line::default(),
+        Line::from("EVIDENCE").cyan().bold(),
+    ];
+    for e in &f.evidence {
+        if let Some(path) = &e.path {
+            lines.push(Line::from(format!("• {path}")).cyan())
+        }
+        lines.extend(
+            e.detail
+                .lines()
+                .map(|s| Line::from(format!("  {s}")).gray()),
+        );
+        lines.push(Line::default());
+    }
+    lines.push(Line::from("LIMITS").yellow().bold());
+    lines.push(Line::from(f.limitation.as_str()).gray());
+    let text = Paragraph::new(lines).wrap(Wrap { trim: false }).block(
+        Block::bordered()
+            .title(format!(" {label} ").fg(color))
+            .border_style(Style::new().dark_gray()),
+    );
+    let max = text
+        .line_count(area.width)
+        .saturating_sub(area.height.into())
+        .min(u16::MAX as usize) as u16;
+    *scroll = (*scroll).min(max);
+    frame.render_widget(text.scroll((*scroll, 0)), area);
+}
 pub fn preview(text: &str, limit: usize) -> String {
     let text = if text.starts_with("[File: ") {
         text.split_once("] ").map_or(text, |(_, s)| s)

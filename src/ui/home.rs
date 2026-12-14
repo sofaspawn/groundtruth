@@ -51,7 +51,7 @@ pub struct Browser {
     pub history: Option<History>,
     pub selection: ListState,
     pub rows: Rect,
-    pub scroll: Option<u16>,
+    pub ledger: Option<super::ledger::Ledger>,
 }
 
 impl Browser {
@@ -67,7 +67,7 @@ impl Browser {
     }
 
     pub fn draw(&mut self, frame: &mut Frame, project: &str) {
-        if let Some(scroll) = &mut self.scroll
+        if let Some(scroll) = &mut self.ledger
             && let Some(r) = self
                 .history
                 .as_ref()
@@ -142,14 +142,14 @@ impl Browser {
         match event.kind {
             ScrollDown | ScrollUp => {
                 let step = if event.kind == ScrollDown { 1 } else { -1 };
-                if let Some(scroll) = &mut self.scroll {
-                    *scroll = scroll.saturating_add_signed(step * 3)
+                if let Some(scroll) = &mut self.ledger {
+                    scroll.move_by(step as isize)
                 } else {
                     self.move_by(step as isize)
                 }
             }
             Down(MouseButton::Left)
-                if self.scroll.is_none()
+                if self.ledger.is_none()
                     && self.rows.contains(Position::new(event.column, event.row)) =>
             {
                 let index = self.selection.offset() + usize::from(event.row - self.rows.y) / 3;
@@ -159,10 +159,10 @@ impl Browser {
                     .is_some_and(|h| index < h.receipts.len())
                 {
                     self.selection.select(Some(index));
-                    self.scroll = Some(0);
+                    self.ledger = Some(Default::default());
                 }
             }
-            Down(MouseButton::Right) => self.scroll = None,
+            Down(MouseButton::Right) => self.ledger = None,
             _ => {}
         }
     }
@@ -208,10 +208,10 @@ fn click_opens_the_second_prompt_and_returns_to_it() {
         .iter()
         .map(|cell| cell.symbol())
         .collect();
-    assert!(content.contains("Delivered second"));
-    assert!(!content.contains("Delivered first"));
+    assert!(content.contains("second"));
+    assert!(!content.contains("Delivered second"));
     event.kind = MouseEventKind::Down(MouseButton::Right);
     browser.mouse(event);
-    assert_eq!(browser.scroll, None);
+    assert!(browser.ledger.is_none());
     assert_eq!(browser.selection.selected(), Some(1));
 }

@@ -76,23 +76,26 @@ pub fn run(repo: Repo) -> Result<()> {
             if event::poll(Duration::from_millis(100))? {
                 match event::read()? {
                     Event::Key(key) if key.kind != KeyEventKind::Release => {
-                        if !live && let Some(scroll) = browser.scroll {
-                            browser.scroll = match key.code {
-                                KeyCode::Up | KeyCode::Char('k') => Some(scroll.saturating_sub(1)),
-                                KeyCode::Down | KeyCode::Char('j') => {
-                                    Some(scroll.saturating_add(1))
+                        if !live && let Some(view) = &mut browser.ledger {
+                            match key.code {
+                                KeyCode::Up | KeyCode::Char('k') => view.move_by(-1),
+                                KeyCode::Down | KeyCode::Char('j') => view.move_by(1),
+                                KeyCode::PageUp => view.scroll = view.scroll.saturating_sub(6),
+                                KeyCode::PageDown => view.scroll = view.scroll.saturating_add(6),
+                                KeyCode::Tab | KeyCode::Right => view.switch(view.tab + 1),
+                                KeyCode::BackTab | KeyCode::Left => view.switch(view.tab + 3),
+                                KeyCode::Char(n @ '1'..='4') => {
+                                    view.switch(n as usize - '1' as usize)
                                 }
-                                KeyCode::PageUp => Some(scroll.saturating_sub(10)),
-                                KeyCode::PageDown => Some(scroll.saturating_add(10)),
-                                KeyCode::Esc => None,
-                                _ => Some(scroll),
+                                KeyCode::Esc => browser.ledger = None,
+                                _ => {}
                             }
                         } else if !live {
                             match key.code {
                                 KeyCode::Up | KeyCode::Char('k') => browser.move_by(-1),
                                 KeyCode::Down | KeyCode::Char('j') => browser.move_by(1),
                                 KeyCode::Enter if browser.selection.selected().is_some() => {
-                                    browser.scroll = Some(0)
+                                    browser.ledger = Some(Default::default())
                                 }
                                 KeyCode::Char('r') => {
                                     let _ = reload.try_send(());
