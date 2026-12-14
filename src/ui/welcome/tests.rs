@@ -66,3 +66,43 @@ fn resize_keeps_selection_and_confirmation_visible() {
         matches!(press(&mut w,Char('y')),Some(Job::Forget(path)) if path.ends_with("project-19"))
     );
 }
+
+fn refresh(w: &mut Welcome) {
+    for _ in 0..200 {
+        w.completion.refresh(&w.input);
+        if !w.completion.loading() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("Folder lookup timed out")
+}
+
+#[test]
+fn tab_completes_folders_and_descends_into_nested_paths() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(root.path().join("My Projects/项目")).unwrap();
+    std::fs::create_dir(root.path().join(".hidden")).unwrap();
+    std::fs::write(root.path().join("my notes"), "").unwrap();
+    let mut w = Welcome::default();
+    press(&mut w, Char('a'));
+    w.insert(&format!("{}/", root.path().display()));
+    refresh(&mut w);
+    assert_eq!(w.completion.matches, ["My Projects"]);
+    w.insert(".");
+    refresh(&mut w);
+    assert_eq!(w.completion.matches, [".hidden"]);
+    press(&mut w, Backspace);
+    w.insert("my");
+    refresh(&mut w);
+    press(&mut w, Tab);
+    w.insert("项");
+    refresh(&mut w);
+    press(&mut w, Tab);
+    assert_eq!(
+        w.input,
+        format!("{}/My Projects/项目/", root.path().display())
+    );
+    assert_eq!(w.cursor, w.input.len());
+    assert!(matches!(press(&mut w,Enter),Some(Job::Check(path)) if path==w.input));
+}
