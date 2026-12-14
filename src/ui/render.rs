@@ -1,4 +1,5 @@
 use super::state::App;
+use super::theme::*;
 use crate::model::EventKind;
 use ratatui::{
     prelude::*,
@@ -49,15 +50,28 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         )
     });
     frame.render_widget(
-        Line::from(vec![
-            "  GROUNDTRUTH  ".black().on_cyan().bold(),
-            format!("   {status}").cyan(),
-        ]),
+        Line::from(vec![brand(), format!("   {status}").cyan()]),
         header,
     );
     frame.render_widget(
-        Line::from(" Esc home  ↑↓ move  Enter details  Tab view  v verdict  c category  q quit")
-            .dark_gray(),
+        if footer.width < 74 {
+            keys(&[
+                ("Esc", "Back"),
+                ("↵", "Details"),
+                ("Tab", "View"),
+                ("q", "Quit"),
+            ])
+        } else {
+            keys(&[
+                ("Esc", "Back"),
+                ("j/k", "Move"),
+                ("↵", "Details"),
+                ("Tab", "View"),
+                ("v", "Verdict"),
+                ("c", "Category"),
+                ("q", "Quit"),
+            ])
+        },
         footer,
     );
     let Some(report) = &app.report else {
@@ -133,10 +147,11 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         .block(
             Block::bordered()
                 .title(title)
-                .border_style(Style::new().dark_gray()),
+                .border_type(ratatui::widgets::BorderType::Rounded)
+                .border_style(Style::new().fg(EDGE)),
         )
         .highlight_symbol(" › ")
-        .highlight_style(Style::new().bg(Color::Rgb(37, 49, 65)).bold());
+        .highlight_style(Style::new().bg(FOCUS).bold());
     frame.render_stateful_widget(list, area, &mut app.list);
     if let Some(area) = detail
         && let Some(f) = app.list.selected().and_then(|i| findings.get(i))

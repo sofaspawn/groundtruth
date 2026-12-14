@@ -1,4 +1,5 @@
 use super::ledger::{Ledger, TABS};
+use super::theme::*;
 use crate::{
     history::Receipt,
     model::{Finding, Verdict},
@@ -28,7 +29,7 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
     frame.render_widget(
         Paragraph::new(vec![
             Line::from(vec![
-                "  GROUNDTRUTH  ".on_cyan().black().bold(),
+                brand(),
                 format!(
                     "   {}   /   {}   /   {scope}",
                     r.provider,
@@ -83,7 +84,7 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
         let tab = Line::from(format!(" {}  {name}  {count} ", i + 1)).centered();
         frame.render_widget(
             if state.tab == i {
-                tab.black().on_cyan().bold()
+                tab.fg(INK).bg(MINT).bold()
             } else {
                 tab.cyan()
             },
@@ -115,7 +116,8 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
     }
     let block = Block::bordered()
         .title(format!(" {} ", TABS[state.tab]))
-        .border_style(Style::new().dark_gray());
+        .border_type(ratatui::widgets::BorderType::Rounded)
+        .border_style(Style::new().fg(EDGE));
     state.rows = block.inner(left);
     let items = rows.iter().map(|f| {
         let (label, color) = badge(f);
@@ -153,8 +155,22 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
         );
     }
     frame.render_widget(
-        Line::from(" Esc  Back    1–4 / Tab  View    ↑↓  Select    PgUp/Dn  Evidence    q  Quit")
-            .cyan(),
+        if keys.width < 68 {
+            super::theme::keys(&[
+                ("Esc", "Back"),
+                ("1–4", "View"),
+                ("↑↓", "Move"),
+                ("q", "Quit"),
+            ])
+        } else {
+            super::theme::keys(&[
+                ("Esc", "Back"),
+                ("1–4/Tab", "View"),
+                ("j/k", "Move"),
+                ("PgUp/Dn", "Evidence"),
+                ("q", "Quit"),
+            ])
+        },
         keys,
     );
 }
@@ -205,7 +221,8 @@ fn detail(frame: &mut Frame, area: Rect, f: &Finding, scroll: &mut u16) {
     let text = Paragraph::new(lines).wrap(Wrap { trim: false }).block(
         Block::bordered()
             .title(format!(" {label} ").fg(color))
-            .border_style(Style::new().dark_gray()),
+            .border_type(ratatui::widgets::BorderType::Rounded)
+            .border_style(Style::new().fg(EDGE)),
     );
     let max = text
         .line_count(area.width)
