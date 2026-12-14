@@ -3,6 +3,8 @@ use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct FileState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signals: Option<crate::test_signals::Signals>,
     pub digest: String,
     pub dependencies: Option<BTreeMap<String, String>>,
 }

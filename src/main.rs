@@ -1,6 +1,7 @@
 mod claims;
 mod history;
 mod hooks;
+mod test_signals;
 mod turn;
 use hooks::Agent;
 mod model;
