@@ -251,3 +251,30 @@ fn codex_and_claude_have_separate_hooks_and_session_identity() {
     hook(end);
     assert_eq!(p.audit()["status"], "Ended");
 }
+
+#[test]
+fn warns_about_weaker_tests_and_deleted_files_without_asserting_intent() {
+    let p = Project::new();
+    p.write(
+        "test_auth.py",
+        "def test_login():\n    assert response == 200",
+    );
+    p.write("math.test.js", "test('math', () => {})");
+    p.ok(&["init"]);
+    p.write(
+        "test_auth.py",
+        "@pytest.mark.skip\ndef test_login():\n    assert response",
+    );
+    fs::remove_file(p.0.path().join("math.test.js")).unwrap();
+    let report = p.audit();
+    let risks: Vec<_> = report["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["category"] == "Risks")
+        .collect();
+    assert_eq!(risks.len(), 2);
+    assert!(risks.iter().all(|f| f["verdict"] == "Unknown"));
+    assert!(report.to_string().contains("Explicit comparisons"));
+    assert!(report.to_string().contains("Skip markers"));
+}

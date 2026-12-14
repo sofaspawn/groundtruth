@@ -84,6 +84,7 @@ impl App {
                     None => Some("Tests"),
                     Some("Tests") => Some("Files"),
                     Some("Files") => Some("Dependencies"),
+                    Some("Dependencies") => Some("Risks"),
                     _ => None,
                 };
                 self.timeline = false;

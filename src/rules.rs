@@ -12,7 +12,7 @@ struct Context<'a> {
 }
 
 type Rule = fn(&Context, &mut Vec<Finding>);
-const RULES: &[Rule] = &[files, dependencies, tests];
+const RULES: &[Rule] = &[files, dependencies, tests, test_integrity];
 
 pub fn audit(session: Session, current: &Snapshot) -> Report {
     let claims = session.events.iter().rev().find_map(|e| match &e.kind {
@@ -28,7 +28,9 @@ pub fn audit(session: Session, current: &Snapshot) -> Report {
         .baseline
         .keys()
         .chain(current.keys())
-        .filter(|k| session.baseline.get(*k) != current.get(*k))
+        .filter(|k| {
+            session.baseline.get(*k).map(|f| &f.digest) != current.get(*k).map(|f| &f.digest)
+        })
         .collect();
     let ctx = Context {
         session: &session,
@@ -361,5 +363,62 @@ fn tests(ctx: &Context, out: &mut Vec<Finding>) {
             evidence,
             limitation: "Latest eligible Cargo run and standard libtest output only. Filters, ignored tests, environment and transient edits can limit coverage.".into(),
         });
+    }
+}
+
+fn test_integrity(ctx: &Context, out: &mut Vec<Finding>) {
+    for &path in &ctx.changed {
+        if !crate::test_signals::is_test(path) {
+            continue;
+        }
+        let before = ctx.session.baseline.get(path);
+        let after = ctx.current.get(path);
+        let mut evidence = Vec::new();
+        let mut note = |detail: String| {
+            evidence.push(Evidence {
+                path: Some(path.clone()),
+                detail,
+            })
+        };
+        let title = if after.is_none() {
+            note(format!("Baseline fingerprint {}", before.unwrap().digest));
+            "Test file disappeared"
+        } else {
+            let Some(new) = after.and_then(|f| f.signals.as_ref()) else {
+                continue;
+            };
+            let empty = Default::default();
+            let old = match before {
+                None => &empty,
+                Some(f) => match &f.signals {
+                    Some(s) => s,
+                    None => continue,
+                },
+            };
+            for (label, a, b) in [
+                ("Tests", &old.tests, &new.tests),
+                ("Assertions", &old.assertions, &new.assertions),
+                ("Explicit comparisons", &old.comparisons, &new.comparisons),
+                ("Skip markers", &old.skips, &new.skips),
+            ] {
+                let skip = label == "Skip markers";
+                if (skip && b.len() > a.len()) || (!skip && b.len() < a.len()) {
+                    let (side, lines) = if skip { ("after", b) } else { ("before", a) };
+                    note(format!(
+                        "{label}  {} → {}  ·  {side} lines {:?}",
+                        a.len(),
+                        b.len(),
+                        &lines[..lines.len().min(12)]
+                    ));
+                }
+            }
+            if evidence.is_empty() {
+                continue;
+            }
+            "Possible test weakening"
+        };
+        out.push(Finding{category:"Risks".into(),claim:None,verdict:Verdict::Unknown,
+            title:format!("{title} · {path}"),explanation:"Review the test changes for lost coverage.".into(), evidence,
+            limitation:"Line patterns only. Moves, formatting and equivalent rewrites can trigger this warning.".into()});
     }
 }
