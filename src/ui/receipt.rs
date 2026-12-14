@@ -10,9 +10,10 @@ use ratatui::{
 };
 
 pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
+    let short = frame.area().height < 21;
     let [header, stats, tabs, body, keys] = Layout::vertical([
-        Constraint::Length(3),
-        Constraint::Length(3),
+        Constraint::Length(if short { 1 } else { 3 }),
+        Constraint::Length(if short { 1 } else { 3 }),
         Constraint::Length(1),
         Constraint::Min(1),
         Constraint::Length(1),
@@ -57,31 +58,48 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
                 .map(|n| format!("  ·  Last  {n} passed  {} failed", run.failed))
         })
         .unwrap_or_default();
-    frame.render_widget(
-        Paragraph::new(vec![
+    if stats.width < 64 {
+        frame.render_widget(
             Line::from(vec![
-                format!(" ✓ {} verified    ", n.verified).green().bold(),
-                format!("× {} contradicted    ", n.contradicted)
-                    .red()
-                    .bold(),
-                format!("? {} unknown    ", n.unknown).yellow().bold(),
-                format!("! {} review    ", n.review).light_magenta().bold(),
+                format!("✓ {}  ", n.verified).green(),
+                format!("× {}  ", n.contradicted).red(),
+                format!("? {}  ", n.unknown).yellow(),
+                format!("! {} review", n.review).light_magenta(),
             ]),
-            Line::from(vec![
-                format!(
-                    " {files}  ·  {} commands  ·  {} nonzero",
-                    r.commands, r.failures
-                )
-                .gray(),
-                last.cyan(),
+            stats,
+        );
+    } else {
+        frame.render_widget(
+            Paragraph::new(vec![
+                Line::from(vec![
+                    format!(" ✓ {} verified    ", n.verified).green().bold(),
+                    format!("× {} contradicted    ", n.contradicted)
+                        .red()
+                        .bold(),
+                    format!("? {} unknown    ", n.unknown).yellow().bold(),
+                    format!("! {} review    ", n.review).light_magenta().bold(),
+                ]),
+                Line::from(vec![
+                    format!(
+                        " {files}  ·  {} commands  ·  {} nonzero",
+                        r.commands, r.failures
+                    )
+                    .gray(),
+                    last.cyan(),
+                ]),
             ]),
-        ]),
-        stats,
-    );
+            stats,
+        );
+    }
     state.tabs = Layout::horizontal([Constraint::Ratio(1, 4); 4]).areas(tabs);
     for (i, name) in TABS.iter().enumerate() {
         let count = r.findings.iter().filter(|f| Ledger::matches(i, f)).count();
-        let tab = Line::from(format!(" {}  {name}  {count} ", i + 1)).centered();
+        let tab = if tabs.width < 64 {
+            Line::from(format!("{} {name}", i + 1))
+        } else {
+            Line::from(format!(" {}  {name}  {count} ", i + 1))
+        }
+        .centered();
         frame.render_widget(
             if state.tab == i {
                 tab.fg(INK).bg(MINT).bold()
