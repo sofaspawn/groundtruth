@@ -369,12 +369,33 @@ pub(super) fn run_rows(r: &mut Receipt) {
                 ),
             });
         }
+        if !run.names.is_empty() {
+            evidence.push(Evidence {
+                path: Some("Named cases".into()),
+                detail: run.names.join("\n"),
+            });
+        }
+        if run.skipped > 0 && !r.captured {
+            r.findings.push(Finding {
+                category: "Gaps".into(),
+                claim: None,
+                verdict: Verdict::Verified,
+                title: format!(
+                    "{} skipped or filtered · command #{}",
+                    run.skipped, run.command
+                ),
+                explanation: "The test summary reports cases that did not run.".into(),
+                evidence: evidence.clone(),
+                limitation: "Other runs can cover these cases.".into(),
+            });
+        }
         let counts = match run.passed {
             Some(n) => format!(
                 "{n} passed · {} failed · {} skipped/filtered",
                 run.failed, run.skipped
             ),
             None if run.failed > 0 => format!("{} failed", run.failed),
+            None if run.skipped > 0 => format!("{} skipped/filtered", run.skipped),
             None => "No pass count".into(),
         };
         r.findings.push(Finding {

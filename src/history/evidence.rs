@@ -77,7 +77,7 @@ impl Receipt {
         for line in output.lines() {
             run.observe(line)
         }
-        self.runs.push(run);
+
         let mut results = output
             .lines()
             .filter(|l| summary(l) || (name.contains("make test") && l.ends_with(" tests passed")))
@@ -97,13 +97,23 @@ impl Receipt {
             if let Some((test, status)) = status {
                 let item = test.chars().take(140).collect::<String>();
                 match status.split_whitespace().next() {
-                    Some("ignored" | "SKIPPED" | "DESELECTED") => self.not_run.push(item),
-                    Some("ok" | "PASSED") => self.passed.push(item),
-                    Some("FAILED") => self.failed.push(item),
+                    Some("ignored" | "SKIPPED" | "DESELECTED") => {
+                        run.names.push(format!("Skipped · {item}"));
+                        self.not_run.push(item)
+                    }
+                    Some("ok" | "PASSED") => {
+                        run.names.push(format!("Passed · {item}"));
+                        self.passed.push(item)
+                    }
+                    Some("FAILED") => {
+                        run.names.push(format!("Failed · {item}"));
+                        self.failed.push(item)
+                    }
                     _ => {}
                 }
             }
         }
+        self.runs.push(run);
         if results.is_empty() {
             results.push("no recognized test counts".into())
         }
@@ -136,6 +146,7 @@ pub struct Run {
     pub failed: usize,
     pub skipped: usize,
     pub summaries: usize,
+    pub names: Vec<String>,
 }
 
 impl Run {
