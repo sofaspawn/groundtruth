@@ -4,7 +4,17 @@ Groundtruth is a local terminal dashboard for checking coding-agent claims again
 
 ## Get started
 
-Install with a recent stable Rust toolchain and Git on your PATH. From this checkout, run `cargo install --path . --locked`. Run `groundtruth` inside a repository to open the claim ledger. No active agent or setup is required for history.
+Install with a recent stable Rust toolchain and Git on your PATH. From this checkout, run `cargo install --path . --locked`. Run `groundtruth` from any directory to open the project selector.
+
+- Use **j/k** or the arrows to select a project. **Enter** opens its monitoring dashboard without resetting the baseline. **Esc** returns to the selector.
+- Press **a** to add a Git worktree. Type or paste its directory, or press Enter on an empty field for the current directory. Subdirectories resolve to the Git root. Select manual setup to capture a baseline without agent hooks.
+- Press **s** to configure an existing project. Codex and Claude Code integrations show their settings paths before installation. Press **y** to approve or **n** to cancel.
+- Press **d** and then **y** to remove a saved path. Hooks, working files and session data stay in place. Add the path again to reopen it.
+- Press **r** to reload the list, **g/G** to jump to the first or last entry, and **q** to quit. The compact layout supports terminals down to 44 columns by 15 rows.
+
+The local list lives in `$XDG_STATE_HOME/groundtruth/projects.json`, defaulting to `~/.local/state/groundtruth/projects.json`. CLI initialization also registers a project. On first launch the selector looks for earlier Groundtruth sessions in the current worktree, immediate siblings (or child directories when launched outside a worktree), and immediate children of `~/Projects`. Add older projects elsewhere by path. The import runs once so removed projects stay removed.
+
+The dashboard checks the selected repository in the background. Press **l** to inspect the live audit and **r** to refresh local prompt history. No agent needs to be running to review prior work.
 
 Each prompt has a ledger. Select a row and press Enter or click it. Verdicts count recognized claims only. A changed file, skipped job or shell command never earns a successful claim on its own.
 
@@ -27,9 +37,9 @@ Groundtruth reads local Codex JSONL files under `$CODEX_HOME/sessions` and `arch
 
 ### Enable new per-prompt audits
 
-Run `groundtruth init` to install hooks, including when upgrading from a version without UserPromptSubmit. Review the updated commands and start a new agent session. The prompt hook takes an additional working-tree snapshot, which can add latency in large repositories. Stop saves the findings under the Git data directory in `groundtruth/receipts`. Matching uses the agent session and Codex turn ID, or a prompt hash when a turn ID is unavailable. Ambiguous matches remain transcript-only.
+Use **s** in the selector or run `groundtruth init` inside a repository to install hooks, including when upgrading from a version without UserPromptSubmit. Review the updated commands and start a new agent session. The prompt hook takes an additional working-tree snapshot, which can add latency in large repositories. Stop saves the findings under the Git data directory in `groundtruth/receipts`. Matching uses the agent session and Codex turn ID, or a prompt hash when a turn ID is unavailable. Ambiguous matches remain transcript-only.
 
-Choose **codex**, **claude**, **both**, or **manual** when prompted. Pressing Enter or running without a terminal starts a manual baseline. Each init starts a new session. For unattended setup, use one of these explicit choices.
+Choose **codex**, **claude**, **both**, or **manual** when prompted. Pressing Enter or running without a terminal starts a manual baseline. Each CLI init starts a new session. The TUI reuses an existing baseline. For unattended setup, use one of these explicit choices.
 
 | Command | Effect |
 | --- | --- |
