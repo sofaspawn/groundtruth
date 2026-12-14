@@ -27,6 +27,7 @@ pub struct Receipt {
     pub workflows: Vec<evidence::Workflow>,
     pub revisions: Vec<(usize, String)>,
     pub range: Option<String>,
+    pub captured: bool,
     pub passed: Vec<String>,
     pub not_run: Vec<String>,
     pub failed: Vec<String>,
@@ -164,7 +165,10 @@ fn attach_findings(repo: &Repo, history: &mut History) {
         let path = repo.data.join("receipts").join(key);
         if let Ok(bytes) = fs::read(path) {
             match serde_json::from_slice(&bytes) {
-                Ok(findings) => history.receipts[index].findings = findings,
+                Ok(findings) => {
+                    history.receipts[index].captured = true;
+                    history.receipts[index].findings = findings;
+                }
                 Err(_) => history.unreadable += 1,
             }
         }

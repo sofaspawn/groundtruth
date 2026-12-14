@@ -21,7 +21,11 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
     let scope = r.range.as_deref().unwrap_or(if r.incomplete {
         "Partial record"
     } else {
-        "Local evidence"
+        if r.captured {
+            "Prompt snapshots"
+        } else {
+            "Commands only · no baseline"
+        }
     });
     frame.render_widget(
         Paragraph::new(vec![
@@ -41,6 +45,11 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
         header,
     );
     let n = &r.totals;
+    let files = if r.range.is_some() || r.captured {
+        format!("{} changed files", n.files)
+    } else {
+        "file delta unknown".into()
+    };
     frame.render_widget(
         Line::from(vec![
             format!(" ✓ {} verified    ", n.verified).green().bold(),
@@ -49,11 +58,7 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
                 .bold(),
             format!("? {} unknown    ", n.unknown).yellow().bold(),
             format!("! {} review    ", n.review).light_magenta().bold(),
-            format!(
-                "{} commands   {} nonzero   {} changed files",
-                r.commands, r.failures, n.files
-            )
-            .gray(),
+            format!("{} commands   {} nonzero   {files}", r.commands, r.failures).gray(),
         ]),
         stats,
     );
@@ -100,7 +105,7 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
         let (label, color) = badge(f);
         ListItem::new(Line::from(vec![
             format!("{label:<15}").fg(color).bold(),
-            f.title.as_str().white(),
+            preview(&f.title, state.rows.width.saturating_sub(18).into()).white(),
         ]))
     });
     frame.render_stateful_widget(
@@ -138,12 +143,13 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
     );
 }
 
-fn badge(f: &Finding) -> (&'static str, Color) {
+pub(super) fn badge(f: &Finding) -> (&'static str, Color) {
     if f.claim.is_none() {
         return match f.category.as_str() {
             "Runs" => ("• Output", Color::Cyan),
             "Files" => ("• Change", Color::Cyan),
             "Gaps" => ("– Gap", Color::Yellow),
+            "Tests" if !f.review() => ("• Tests", Color::Cyan),
             _ => ("! Review", Color::LightMagenta),
         };
     }
