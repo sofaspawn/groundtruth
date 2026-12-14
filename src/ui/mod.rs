@@ -1,12 +1,20 @@
+mod home;
 mod render;
 mod state;
 use crate::{inspect, repo::Repo};
 use anyhow::Result;
-use crossterm::event::{self, Event, KeyEventKind};
+use crossterm::event::{self, Event, KeyCode, KeyEventKind};
 use state::App;
 use std::{sync::mpsc, thread, time::Duration};
 
 pub fn run(repo: Repo) -> Result<()> {
+    let project = repo
+        .root
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let mut live = false;
     let (send, receive) = mpsc::sync_channel(1);
     thread::spawn(move || {
         loop {
@@ -27,13 +35,25 @@ pub fn run(repo: Repo) -> Result<()> {
                 dirty = true;
             }
             if dirty {
-                terminal.draw(|frame| render::draw(frame, &mut app))?;
+                terminal.draw(|frame| {
+                    if live {render::draw(frame, &mut app)}
+                    else {
+                        let area=home::draw(frame,&project);
+                        home::message(frame,area,"Open Live audit to inspect your latest Groundtruth session. Press Esc to return.");
+                    }
+                })?;
                 dirty = false;
             }
             if event::poll(Duration::from_millis(100))? {
                 match event::read()? {
                     Event::Key(key) if key.kind != KeyEventKind::Release => {
-                        if app.key(key) {
+                        if key.code == KeyCode::Char('l') {
+                            live = !live
+                        } else if live && key.code == KeyCode::Esc && !app.expanded {
+                            live = false
+                        } else if (live || matches!(key.code, KeyCode::Char('q' | 'c')))
+                            && app.key(key)
+                        {
                             break;
                         }
                         dirty = true;
