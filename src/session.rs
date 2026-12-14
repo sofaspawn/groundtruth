@@ -28,7 +28,7 @@ fn identifier() -> String {
 }
 
 impl Repo {
-    fn lock(&self) -> Result<File> {
+    pub(crate) fn lock(&self) -> Result<File> {
         fs::create_dir_all(&self.data)?;
         let lock = File::create(self.data.join("lock"))?;
         lock.lock()?;

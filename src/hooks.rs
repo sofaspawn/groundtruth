@@ -50,6 +50,7 @@ pub fn install(repo: &Repo, agent: Agent) -> Result<()> {
         .context("Expected hooks object")?;
     for phase in [
         "SessionStart",
+        "UserPromptSubmit",
         "PreToolUse",
         "PostToolUse",
         "PostToolUseFailure",
@@ -124,6 +125,14 @@ pub fn receive(repo: &Repo, provider: Agent) -> Result<()> {
         s.agent.as_ref() == Some(&agent),
         "Ignoring hook outside the active session"
     );
+    if phase == "UserPromptSubmit" {
+        return crate::turn::begin(
+            repo,
+            &s,
+            input["turn_id"].as_str().unwrap_or_default(),
+            input["prompt"].as_str().context("Missing prompt")?,
+        );
+    }
     let event = match phase {
         "Stop" => EventKind::Summary(claims::extract(
             input["last_assistant_message"].as_str().unwrap_or_default(),
