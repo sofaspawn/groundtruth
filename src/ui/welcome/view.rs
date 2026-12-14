@@ -76,3 +76,41 @@ impl Welcome {
         frame.render_stateful_widget(list, area, &mut self.list);
     }
 }
+
+impl Welcome {
+    fn directory(&self, frame: &mut Frame, area: Rect) {
+        let [label, field, hint] = Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Length(3),
+            Constraint::Min(0),
+        ])
+        .areas(area);
+        frame.render_widget(Line::from("Git working directory").bold(), label);
+        let border = Block::bordered()
+            .border_type(ratatui::widgets::BorderType::Rounded)
+            .border_style(Style::new().fg(MINT));
+        let inner = border.inner(field);
+        let width = Line::from(&self.input[..self.cursor]).width();
+        let offset = width.saturating_sub(usize::from(inner.width.saturating_sub(1)));
+        let path = if self.input.is_empty() {
+            "Current directory".fg(MUTED)
+        } else {
+            self.input.as_str().white()
+        };
+        frame.render_widget(
+            Paragraph::new(Line::from(path))
+                .block(border)
+                .scroll((0, offset as u16)),
+            field,
+        );
+        if !inner.is_empty() && self.busy.is_none() {
+            frame.set_cursor_position((inner.x + (width - offset) as u16, inner.y));
+        }
+        frame.render_widget(
+            Paragraph::new("Enter a path or paste one. Relative paths and ~/ are supported.")
+                .fg(MUTED)
+                .wrap(Wrap { trim: true }),
+            hint,
+        );
+    }
+}
