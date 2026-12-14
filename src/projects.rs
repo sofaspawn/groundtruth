@@ -139,3 +139,22 @@ impl Setup {
         Ok(())
     }
 }
+
+#[test]
+fn registry_keeps_concurrent_updates_and_preserves_malformed_data() {
+    let dir = tempfile::tempdir().unwrap();
+    std::thread::scope(|scope| {
+        for i in 0..6 {
+            let root = dir.path();
+            scope.spawn(move || {
+                Projects::edit(root, |p| p.insert(&root.join(i.to_string()))).unwrap()
+            });
+        }
+    });
+    let saved = Projects::edit(dir.path(), |_| {}).unwrap();
+    assert_eq!(saved.roots.len(), 6);
+    let path = dir.path().join("projects.json");
+    fs::write(&path, b"{").unwrap();
+    assert!(Projects::edit(dir.path(), |p| p.insert(dir.path())).is_err());
+    assert_eq!(fs::read(path).unwrap(), b"{");
+}
