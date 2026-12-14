@@ -7,7 +7,7 @@ Groundtruth is a local terminal dashboard for checking coding-agent claims again
 Install with a recent stable Rust toolchain and Git on your PATH. From this checkout, run `cargo install --path . --locked`. Run `groundtruth` from any directory to open the project selector.
 
 - Use **j/k** or the arrows to select a project. **Enter** opens its monitoring dashboard without resetting the baseline. **Esc** returns to the selector.
-- Press **a** to add a Git worktree. Type or paste its directory, or press Enter on an empty field for the current directory. Subdirectories resolve to the Git root. Select manual setup to capture a baseline without agent hooks.
+- Press **a** to add a Git worktree. Type or paste part of a directory path. **↑/↓** select a suggestion and **Tab** fills it in, including the trailing slash. **Enter** uses the selected folder or the typed path. Leave the field empty and press Enter for the current directory. Start a folder name with `.` to include hidden directories. Subdirectories resolve to the Git root. Select manual setup to capture a baseline without agent hooks.
 - Press **s** to configure an existing project. Codex and Claude Code integrations show their settings paths before installation. Press **y** to approve or **n** to cancel.
 - Press **d** and then **y** to remove a saved path. Hooks, working files and session data stay in place. Add the path again to reopen it.
 - Press **r** to reload the list, **g/G** to jump to the first or last entry, and **q** to quit. The compact layout supports terminals down to 44 columns by 15 rows.
