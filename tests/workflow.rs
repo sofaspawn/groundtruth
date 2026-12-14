@@ -31,6 +31,7 @@ impl Project {
             .args(args)
             .current_dir(self.0.path())
             .env("CARGO_NET_OFFLINE", "true")
+            .env("XDG_STATE_HOME", self.0.path().join(".git/state"))
             .env_remove("CARGO_TARGET_DIR")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -314,4 +315,14 @@ fn check_file_operations_against_their_direction() {
         "old.rs"
     );
     assert_eq!(finding(&report, "Added new.rs")["claim"]["Added"], "new.rs");
+}
+
+#[test]
+fn cli_init_registers_the_worktree_once() {
+    let p = Project::new();
+    p.ok(&["init", "--manual"]);
+    p.ok(&["init", "--manual"]);
+    let path = p.0.path().join(".git/state/groundtruth/projects.json");
+    let saved: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(saved["roots"], json!([p.0.path().canonicalize().unwrap()]));
 }

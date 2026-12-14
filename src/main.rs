@@ -1,6 +1,7 @@
 mod claims;
 mod history;
 mod hooks;
+mod projects;
 mod revisions;
 mod test_signals;
 mod turn;
@@ -88,6 +89,7 @@ fn main() -> Result<ExitCode> {
                 _ => bail!("Expected codex, claude, both or manual"),
             }
             repo.start(None)?;
+            projects::Projects::register(&repo.root)?;
             println!("Baseline captured. Run groundtruth to monitor.");
         }
         ["hook", "--codex"] => hooks::receive(&repo, Agent::Codex)?,
