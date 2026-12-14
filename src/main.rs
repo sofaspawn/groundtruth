@@ -21,7 +21,7 @@ use std::{
     process::ExitCode,
 };
 
-const HELP: &str = "groundtruth                 Browse claim ledgers
+const HELP: &str = "groundtruth                 Open the project selector
 groundtruth history --json  Print local ledgers including prompts and replies
 groundtruth init [--codex | --claude | --both | --manual]
     Start a new baseline. Agent flags authorize project hook installation.
@@ -51,9 +51,12 @@ fn main() -> Result<ExitCode> {
         println!("{HELP}");
         return Ok(ExitCode::SUCCESS);
     }
+    if words.is_empty() {
+        ui::run()?;
+        return Ok(ExitCode::SUCCESS);
+    }
     let repo = Repo::open(Path::new("."))?;
     match words.as_slice() {
-        [] => ui::run(repo)?,
         ["history", "--json"] => {
             println!("{}", serde_json::to_string_pretty(&history::load(&repo))?)
         }

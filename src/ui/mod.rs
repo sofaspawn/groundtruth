@@ -3,6 +3,8 @@ mod ledger;
 mod receipt;
 mod render;
 mod state;
+mod theme;
+mod welcome;
 use crate::{inspect, repo::Repo};
 use anyhow::Result;
 use crossterm::event::{self, Event, KeyCode, KeyEventKind};
@@ -13,14 +15,20 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub fn run(repo: Repo) -> Result<()> {
+pub fn run() -> Result<()> {
     use event::{
         DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
     };
     let mut terminal = ratatui::init();
     let result = (|| {
         crossterm::execute!(std::io::stdout(), EnableMouseCapture, EnableBracketedPaste)?;
-        dashboard(&mut terminal, repo)
+        let mut welcome = welcome::Welcome::default();
+        while let Some((repo, _installed)) = welcome.choose(&mut terminal)? {
+            if dashboard(&mut terminal, repo)? {
+                break;
+            }
+        }
+        Ok(())
     })();
     let _ = crossterm::execute!(
         std::io::stdout(),
@@ -31,7 +39,7 @@ pub fn run(repo: Repo) -> Result<()> {
     result
 }
 
-fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo) -> Result<()> {
+fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo) -> Result<bool> {
     let project = repo
         .root
         .file_name()
@@ -107,6 +115,7 @@ fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo) -> Result<()> 
                         }
                     } else if !live {
                         match key.code {
+                            KeyCode::Esc | KeyCode::Char('p') => return Ok(false),
                             KeyCode::Up | KeyCode::Char('k') => browser.move_by(-1),
                             KeyCode::Down | KeyCode::Char('j') => browser.move_by(1),
                             KeyCode::Enter if browser.selection.selected().is_some() => {
@@ -138,7 +147,7 @@ fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo) -> Result<()> 
             }
         }
     }
-    Ok(())
+    Ok(true)
 }
 
 #[cfg(test)]
