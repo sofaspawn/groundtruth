@@ -9,6 +9,9 @@ fn runner(cmd: &str) -> String {
             let args = words.take(3).collect::<Vec<_>>();
             match (bin, args.as_slice()) {
                 ("cargo", ["test", ..]) => Some("cargo test"),
+                ("groundtruth", ["run", "--", "cargo"]) if part.contains("cargo test") => {
+                    Some("cargo test")
+                }
                 ("pytest", _)
                 | ("python" | "python3", ["-m", "pytest", ..])
                 | ("uv", ["run", "pytest", ..]) => Some("pytest"),
@@ -54,6 +57,17 @@ impl Receipt {
             Some(n) => format!("exit {n}"),
             None => "exit unknown".into(),
         };
+        let mut run = Run {
+            command: self.commands,
+            runner: name.clone(),
+            exit,
+            compound: cmd.contains([';', '|', '&', '\n']),
+            ..Default::default()
+        };
+        for line in output.lines() {
+            run.observe(line)
+        }
+        self.runs.push(run);
         let mut results = output
             .lines()
             .filter(|l| summary(l) || (name.contains("make test") && l.ends_with(" tests passed")))
@@ -100,4 +114,62 @@ fn distinguish_skips_from_missing_coverage() {
     assert_eq!(receipt.passed, ["a"]);
     assert_eq!(receipt.failed, ["c"]);
     assert_eq!(receipt.not_run, ["b", "suite.py::test_x"]);
+}
+
+#[derive(Debug, Default, serde::Serialize)]
+pub struct Run {
+    pub command: usize,
+    pub runner: String,
+    pub exit: Option<i64>,
+    pub compound: bool,
+    pub passed: Option<usize>,
+    pub failed: usize,
+    pub skipped: usize,
+    pub summaries: usize,
+}
+
+impl Run {
+    fn observe(&mut self, line: &str) {
+        let line = line.trim_matches(['=', ' ']);
+        let cargo = line.starts_with("test result:");
+        if !(cargo && self.runner.contains("cargo test")
+            || !cargo && self.runner.contains("pytest"))
+        {
+            return;
+        }
+        if !summary(line) {
+            return;
+        }
+        let counts = if cargo {
+            line.split_once(". ").map_or("", |(_, s)| s)
+        } else {
+            line
+        };
+        let mut words = counts.split_whitespace();
+        let mut parsed = false;
+        while let Some(n) = words.next().and_then(|w| w.parse::<usize>().ok()) {
+            match words.next().unwrap_or("").trim_end_matches([',', ';']) {
+                "passed" => self.passed = Some(self.passed.unwrap_or(0).saturating_add(n)),
+                "failed" | "error" | "errors" => self.failed = self.failed.saturating_add(n),
+                "skipped" | "ignored" | "deselected" | "filtered" => {
+                    self.skipped = self.skipped.saturating_add(n)
+                }
+                _ => break,
+            }
+            parsed = true;
+        }
+        if parsed {
+            self.summaries += 1
+        }
+    }
+}
+
+#[test]
+fn keep_retries_separate() {
+    let mut r = Receipt::default();
+    r.command("pytest", "1 failed, 3 passed, 2 skipped in 0.4s", Some(1));
+    r.command("pytest", "5 passed in 0.4s", Some(0));
+    assert_eq!(r.runs[0].failed, 1);
+    assert_eq!(r.runs[0].skipped, 2);
+    assert_eq!(r.runs[1].passed, Some(5));
 }

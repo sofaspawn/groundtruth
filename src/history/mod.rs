@@ -22,6 +22,7 @@ pub struct Receipt {
     pub commands: usize,
     pub failures: usize,
     pub tests: Vec<String>,
+    pub runs: Vec<evidence::Run>,
     pub passed: Vec<String>,
     pub not_run: Vec<String>,
     pub failed: Vec<String>,
