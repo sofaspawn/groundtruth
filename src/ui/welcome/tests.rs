@@ -33,3 +33,36 @@ fn editing_paths_handles_unicode_and_shortcut_characters() {
     assert_eq!(w.input, "répo/q录");
     assert!(matches!(press(&mut w,Enter),Some(Job::Check(path)) if path==w.input));
 }
+
+#[test]
+fn resize_keeps_selection_and_confirmation_visible() {
+    use ratatui::{Terminal, backend::TestBackend};
+    let mut w = Welcome::default();
+    w.projects.roots = (0..20)
+        .map(|i| PathBuf::from(format!("/example/project-{i}")))
+        .collect();
+    press(&mut w, Char('G'));
+    fn screen(w: &mut Welcome, width: u16, height: u16) -> String {
+        let mut t = Terminal::new(TestBackend::new(width, height)).unwrap();
+        t.draw(|f| w.draw(f)).unwrap();
+        t.backend()
+            .buffer()
+            .content
+            .iter()
+            .map(|c| c.symbol())
+            .collect()
+    }
+    for (width, height) in [(120, 40), (44, 15), (80, 24)] {
+        let text = screen(&mut w, width, height);
+        assert!(text.contains("project-19"));
+        assert!(text.contains("Add"));
+    }
+    press(&mut w, Char('d'));
+    assert!(screen(&mut w, 44, 15).contains("project-19"));
+    assert!(press(&mut w, Esc).is_none());
+    assert_eq!(w.list.selected(), Some(19));
+    press(&mut w, Char('d'));
+    assert!(
+        matches!(press(&mut w,Char('y')),Some(Job::Forget(path)) if path.ends_with("project-19"))
+    );
+}
