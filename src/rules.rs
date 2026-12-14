@@ -415,10 +415,19 @@ fn test_integrity(ctx: &Context, out: &mut Vec<Finding>) {
             if evidence.is_empty() {
                 continue;
             }
-            "Possible test weakening"
+            if evidence.len() == 1 && new.skips.len() > old.skips.len() {
+                "New skip marker"
+            } else {
+                "Possible test weakening"
+            }
         };
-        out.push(Finding{category:"Risks".into(),claim:None,verdict:Verdict::Unknown,
-            title:format!("{title} · {path}"),explanation:"Review the test changes for lost coverage.".into(), evidence,
+        out.push(Finding{
+            category:"Risks".into(),
+            claim:None,
+            verdict:Verdict::Unknown,
+            title:format!("{title} · {path}"),
+            explanation:if title=="New skip marker" {"A new skip condition may limit coverage. Its runtime effect is unknown."} else {"Review the test changes for lost coverage."}.into(),
+            evidence,
             limitation:"Line patterns only. Moves, formatting and equivalent rewrites can trigger this warning.".into()});
     }
 }
