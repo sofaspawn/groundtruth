@@ -11,8 +11,8 @@ use ratatui::{
 pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
     let [header, stats, tabs, body, keys] = Layout::vertical([
         Constraint::Length(3),
-        Constraint::Length(2),
-        Constraint::Length(2),
+        Constraint::Length(3),
+        Constraint::Length(1),
         Constraint::Min(1),
         Constraint::Length(1),
     ])
@@ -20,12 +20,10 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
     .areas(frame.area());
     let scope = r.range.as_deref().unwrap_or(if r.incomplete {
         "Partial record"
+    } else if r.captured {
+        "Prompt snapshots"
     } else {
-        if r.captured {
-            "Prompt snapshots"
-        } else {
-            "Commands only · no baseline"
-        }
+        "Commands only · no baseline"
     });
     frame.render_widget(
         Paragraph::new(vec![
@@ -50,15 +48,32 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
     } else {
         "file delta unknown".into()
     };
+    let last = r
+        .runs
+        .last()
+        .and_then(|run| {
+            run.passed
+                .map(|n| format!("   ·   Last output  {n} passed  {} failed", run.failed))
+        })
+        .unwrap_or_default();
     frame.render_widget(
-        Line::from(vec![
-            format!(" ✓ {} verified    ", n.verified).green().bold(),
-            format!("× {} contradicted    ", n.contradicted)
-                .red()
-                .bold(),
-            format!("? {} unknown    ", n.unknown).yellow().bold(),
-            format!("! {} review    ", n.review).light_magenta().bold(),
-            format!("{} commands   {} nonzero   {files}", r.commands, r.failures).gray(),
+        Paragraph::new(vec![
+            Line::from(vec![
+                format!(" ✓ {} verified    ", n.verified).green().bold(),
+                format!("× {} contradicted    ", n.contradicted)
+                    .red()
+                    .bold(),
+                format!("? {} unknown    ", n.unknown).yellow().bold(),
+                format!("! {} review    ", n.review).light_magenta().bold(),
+            ]),
+            Line::from(vec![
+                format!(
+                    " {files}   ·   {} commands   ·   {} nonzero",
+                    r.commands, r.failures
+                )
+                .gray(),
+                last.cyan(),
+            ]),
         ]),
         stats,
     );
