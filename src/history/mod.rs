@@ -2,6 +2,7 @@
 mod claude;
 mod codex;
 mod evidence;
+mod ledger;
 
 use crate::repo::Repo;
 use serde::Serialize;
@@ -124,7 +125,8 @@ pub fn load(repo: &Repo) -> History {
     }
     attach_findings(repo, &mut history);
     for r in &mut history.receipts {
-        compare_revisions(repo, r)
+        compare_revisions(repo, r);
+        ledger::evaluate(repo, r)
     }
     history.receipts.sort_by(|a, b| b.at.cmp(&a.at));
     history

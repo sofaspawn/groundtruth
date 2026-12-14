@@ -53,6 +53,7 @@ pub enum EventKind {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum Claim {
+    Statement(String),
     Modified(String),
     DependenciesChanged(bool),
     TestsPassed,
