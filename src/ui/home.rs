@@ -23,8 +23,10 @@ pub fn draw(frame: &mut Frame, project: &str) -> Rect {
         banner,
     );
     frame.render_widget(
-        Paragraph::new(" ↑↓ Select   Enter Receipt     r  Refresh     l  Live audit     q  Quit")
-            .cyan(),
+        Paragraph::new(
+            " ↑↓ Select   Enter/click Receipt     r  Refresh     l  Live audit     q  Quit",
+        )
+        .cyan(),
         footer,
     );
     body
@@ -116,5 +118,37 @@ impl Browser {
             area,
             &mut self.selection,
         );
+    }
+}
+
+impl Browser {
+    pub fn mouse(&mut self, event: crossterm::event::MouseEvent) {
+        use crossterm::event::{MouseButton, MouseEventKind::*};
+        match event.kind {
+            ScrollDown | ScrollUp => {
+                let step = if event.kind == ScrollDown { 1 } else { -1 };
+                if let Some(scroll) = &mut self.scroll {
+                    *scroll = scroll.saturating_add_signed(step * 3)
+                } else {
+                    self.move_by(step as isize)
+                }
+            }
+            Down(MouseButton::Left)
+                if self.scroll.is_none()
+                    && self.rows.contains(Position::new(event.column, event.row)) =>
+            {
+                let index = self.selection.offset() + usize::from(event.row - self.rows.y) / 3;
+                if self
+                    .history
+                    .as_ref()
+                    .is_some_and(|h| index < h.receipts.len())
+                {
+                    self.selection.select(Some(index));
+                    self.scroll = Some(0);
+                }
+            }
+            Down(MouseButton::Right) => self.scroll = None,
+            _ => {}
+        }
     }
 }

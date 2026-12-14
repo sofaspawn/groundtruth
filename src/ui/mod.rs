@@ -40,6 +40,7 @@ pub fn run(repo: Repo) -> Result<()> {
     });
     let mut terminal = ratatui::init();
     let result = (|| -> Result<()> {
+        crossterm::execute!(std::io::stdout(), event::EnableMouseCapture)?;
         let mut app = App::default();
         let mut dirty = true;
         loop {
@@ -100,6 +101,10 @@ pub fn run(repo: Repo) -> Result<()> {
                         }
                         dirty = true;
                     }
+                    Event::Mouse(mouse) if !live => {
+                        browser.mouse(mouse);
+                        dirty = true;
+                    }
                     Event::Resize(..) => dirty = true,
                     _ => {}
                 }
@@ -107,6 +112,7 @@ pub fn run(repo: Repo) -> Result<()> {
         }
         Ok(())
     })();
+    let _ = crossterm::execute!(std::io::stdout(), event::DisableMouseCapture);
     ratatui::restore();
     result
 }
