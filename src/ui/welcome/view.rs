@@ -150,8 +150,13 @@ impl Welcome {
                 super::Setup::Claude => ".claude/settings.local.json",
                 _ => ".codex/hooks.json and .claude/settings.local.json",
             };
+            let purpose = if area.height >= 8 {
+                "\n\nRecord agent events and repository snapshots locally."
+            } else {
+                ""
+            };
             format!(
-                "Install local monitoring hooks?\n{}\n\nUpdate {files}",
+                "Install local monitoring hooks?\n{}\n\nUpdate {files}{purpose}",
                 path_label(&self.root, area.width)
             )
         };

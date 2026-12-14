@@ -10,7 +10,7 @@ pub fn keys(items: &[(&'static str, &'static str)]) -> Line<'static> {
     Line::from(
         items
             .iter()
-            .flat_map(|&(key, label)| [key.fg(MINT).bold(), format!(" {label}   ").fg(MUTED)])
+            .flat_map(|&(key, label)| [key.fg(MINT).bold(), format!(" {label}  ").fg(MUTED)])
             .collect::<Vec<_>>(),
     )
     .centered()

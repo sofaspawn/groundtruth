@@ -92,7 +92,7 @@ fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo, installed: boo
                 Ok(report) => {
                     let n = crate::model::Totals::count(&report.findings);
                     format!(
-                        "● {}  ·  {}  ·  {} events  ·  {} files changed  ·  {} review",
+                        "● {}  ·  {}  ·  Events {}  ·  Files {}  ·  Review {}",
                         report.provider,
                         report.status,
                         report.timeline.len(),
