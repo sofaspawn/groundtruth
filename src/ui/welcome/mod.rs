@@ -1,0 +1,169 @@
+mod jobs;
+mod view;
+use crate::{
+    projects::{Projects, Setup},
+    repo::Repo,
+};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use jobs::{Job, Update};
+use ratatui::{prelude::Rect, widgets::ListState};
+use std::path::PathBuf;
+
+const CHOICES: [Setup; 4] = [Setup::Manual, Setup::Codex, Setup::Claude, Setup::Both];
+
+#[derive(Default, PartialEq)]
+enum Page {
+    #[default]
+    Projects,
+    Directory,
+    Setup,
+    Permission,
+    Remove,
+}
+
+#[derive(Default)]
+pub struct Welcome {
+    projects: Projects,
+    list: ListState,
+    rows: Rect,
+    row_height: u16,
+    page: Page,
+    input: String,
+    cursor: usize,
+    root: PathBuf,
+    initialized: bool,
+    choice: usize,
+    error: Option<String>,
+    busy: Option<&'static str>,
+}
+
+impl Welcome {
+    fn selected(&self) -> Option<&PathBuf> {
+        self.projects.roots.get(self.list.selected()?)
+    }
+    fn select(&mut self, index: usize) {
+        let len = self.projects.roots.len();
+        self.list.select((len > 0).then(|| index.min(len - 1)));
+    }
+
+    fn update(&mut self, result: anyhow::Result<Update>) -> Option<(Repo, bool)> {
+        self.busy = None;
+        self.error = None;
+        match result {
+            Err(e) => self.error = Some(format!("{e:#}")),
+            Ok(Update::List(projects, current)) => {
+                let index = current
+                    .and_then(|root| projects.roots.iter().position(|p| p == &root))
+                    .or(self.list.selected())
+                    .unwrap_or(0);
+                self.projects = projects;
+                self.select(index);
+                self.page = Page::Projects;
+            }
+            Ok(Update::Configure(root, existing)) => {
+                self.root = root;
+                self.initialized = existing;
+                self.choice = 0;
+                self.page = Page::Setup;
+            }
+            Ok(Update::Dashboard(repo, projects, installed)) => {
+                if let Some(list) = projects {
+                    self.projects = list
+                }
+                if let Some(index) = self.projects.roots.iter().position(|p| p == &repo.root) {
+                    self.select(index)
+                }
+                self.page = Page::Projects;
+                return Some((repo, installed));
+            }
+        }
+        None
+    }
+}
+
+impl Welcome {
+    fn insert(&mut self, text: &str) {
+        let value: String = text.chars().filter(|c| !c.is_control()).collect();
+        self.input.insert_str(self.cursor, &value);
+        self.cursor += value.len();
+    }
+
+    fn key(&mut self, key: KeyEvent) -> Option<Job> {
+        use KeyCode::*;
+        self.error = None;
+        let index = self.list.selected().unwrap_or_default();
+        match self.page {
+            Page::Projects => match key.code {
+                Down | Char('j') => self.select(index + 1),
+                Up | Char('k') => self.select(index.saturating_sub(1)),
+                Home | Char('g') => self.select(0),
+                End | Char('G') => self.select(usize::MAX),
+                Char('r') => return Some(Job::Load),
+                Enter => return Some(Job::Open(self.selected()?.clone())),
+                Char('a' | '+') => {
+                    self.input.clear();
+                    self.cursor = 0;
+                    self.page = Page::Directory;
+                }
+                Char('s') => return Some(Job::Check(self.selected()?.to_str()?.into())),
+                Char('d') | Delete if self.selected().is_some() => self.page = Page::Remove,
+                _ => {}
+            },
+            Page::Directory => match key.code {
+                Enter => return Some(Job::Check(self.input.clone())),
+                Esc => self.page = Page::Projects,
+                Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.input.clear();
+                    self.cursor = 0;
+                }
+                Char(c)
+                    if !key
+                        .modifiers
+                        .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
+                {
+                    self.insert(&c.to_string())
+                }
+                Home => self.cursor = 0,
+                End => self.cursor = self.input.len(),
+                Left | Backspace if self.cursor > 0 => {
+                    self.cursor = self.input[..self.cursor]
+                        .char_indices()
+                        .next_back()
+                        .unwrap()
+                        .0;
+                    if key.code == Backspace {
+                        self.input.remove(self.cursor);
+                    }
+                }
+                Right if self.cursor < self.input.len() => {
+                    self.cursor += self.input[self.cursor..].chars().next().unwrap().len_utf8()
+                }
+                Delete if self.cursor < self.input.len() => {
+                    self.input.remove(self.cursor);
+                }
+                _ => {}
+            },
+            Page::Setup => match key.code {
+                Esc => self.page = Page::Projects,
+                Up | Char('k') => self.choice = self.choice.saturating_sub(1),
+                Down | Char('j') => self.choice = (self.choice + 1).min(CHOICES.len() - 1),
+                Enter if self.choice == 0 => {
+                    return Some(Job::Save(self.root.clone(), Setup::Manual));
+                }
+                Enter => self.page = Page::Permission,
+                _ => {}
+            },
+            Page::Permission => match key.code {
+                Char('y' | 'Y') => return Some(Job::Save(self.root.clone(), CHOICES[self.choice])),
+                Esc | Char('n' | 'N') => self.page = Page::Setup,
+                _ => {}
+            },
+            Page::Remove => match key.code {
+                Char('y' | 'Y') => return Some(Job::Forget(self.selected()?.clone())),
+                Esc | Char('n' | 'N') => self.page = Page::Projects,
+                _ => {}
+            },
+        }
+        None
+    }
+}
