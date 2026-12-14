@@ -106,3 +106,26 @@ fn tab_completes_folders_and_descends_into_nested_paths() {
     assert_eq!(w.cursor, w.input.len());
     assert!(matches!(press(&mut w,Enter),Some(Job::Check(path)) if path==w.input));
 }
+
+#[test]
+fn only_explicit_selection_changes_enter_and_edits_clear_it() {
+    let root = tempfile::tempdir().unwrap();
+    for name in ["app-one", "app-two"] {
+        std::fs::create_dir(root.path().join(name)).unwrap()
+    }
+    let mut w = Welcome::default();
+    press(&mut w, Char('a'));
+    w.insert(&format!("{}/app", root.path().display()));
+    refresh(&mut w);
+    assert!(matches!(press(&mut w,Enter),Some(Job::Check(p)) if p==w.input));
+    press(&mut w, Down);
+    press(&mut w, Down);
+    w.insert("-o");
+    refresh(&mut w);
+    assert_eq!(w.completion.selected, None);
+    assert_eq!(w.completion.matches, ["app-one"]);
+    press(&mut w, Backspace);
+    refresh(&mut w);
+    press(&mut w, Up);
+    assert!(matches!(press(&mut w,Enter),Some(Job::Check(p)) if p.ends_with("/app-two/")));
+}
