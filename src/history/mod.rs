@@ -32,6 +32,7 @@ pub struct Receipt {
     pub failed: Vec<String>,
     pub changes: Vec<String>,
     pub findings: Vec<crate::model::Finding>,
+    pub totals: crate::model::Totals,
     pub incomplete: bool,
     pub session: String,
     pub turn: String,
@@ -127,7 +128,9 @@ pub fn load(repo: &Repo) -> History {
     for r in &mut history.receipts {
         compare_revisions(repo, r);
         ledger::evaluate(repo, r);
-        ledger::omissions(r)
+        ledger::omissions(r);
+        ledger::run_rows(r);
+        r.totals = crate::model::Totals::count(&r.findings)
     }
     history.receipts.sort_by(|a, b| b.at.cmp(&a.at));
     history

@@ -353,3 +353,39 @@ pub(super) fn omissions(r: &mut Receipt) {
         })
     }
 }
+
+pub(super) fn run_rows(r: &mut Receipt) {
+    for (run, output) in r.runs.iter().zip(&r.tests).rev() {
+        let mut evidence = vec![Evidence {
+            path: Some(format!("Command #{}", run.command)),
+            detail: output.clone(),
+        }];
+        if let Some(exit) = run.exit {
+            evidence.push(Evidence {
+                path: None,
+                detail: format!(
+                    "{} exit {exit}",
+                    if run.compound { "Shell" } else { "Process" }
+                ),
+            });
+        }
+        let counts = match run.passed {
+            Some(n) => format!(
+                "{n} passed · {} failed · {} skipped/filtered",
+                run.failed, run.skipped
+            ),
+            None if run.failed > 0 => format!("{} failed", run.failed),
+            None => "No pass count".into(),
+        };
+        r.findings.push(Finding {
+            category: "Runs".into(),
+            claim: None,
+            verdict: Verdict::Unknown,
+            title: format!("#{}  {}  ·  {counts}", run.command, run.runner),
+            explanation: "Recorded command output. Counts apply to this command only.".into(),
+            evidence,
+            limitation: "Output may be partial. A compound command can mask an earlier failure."
+                .into(),
+        });
+    }
+}

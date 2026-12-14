@@ -93,3 +93,44 @@ pub struct Report {
     pub timeline: Vec<Event>,
     pub findings: Vec<Finding>,
 }
+
+#[derive(Default, Serialize, Debug)]
+pub struct Totals {
+    pub verified: usize,
+    pub contradicted: usize,
+    pub unknown: usize,
+    pub review: usize,
+    pub files: usize,
+}
+
+impl Totals {
+    pub fn count(findings: &[Finding]) -> Self {
+        let mut totals = Self::default();
+        for f in findings {
+            if f.claim.is_some() {
+                match f.verdict {
+                    Verdict::Verified => totals.verified += 1,
+                    Verdict::Contradicted => totals.contradicted += 1,
+                    Verdict::Unknown => totals.unknown += 1,
+                }
+            }
+            if f.review() {
+                totals.review += 1
+            }
+            if f.category == "Files" && f.verdict == Verdict::Verified {
+                totals.files += 1
+            }
+        }
+        totals
+    }
+}
+
+impl Finding {
+    pub fn review(&self) -> bool {
+        matches!(self.category.as_str(), "Risks" | "Gaps")
+            || (self.category == "Dependencies" && self.claim.is_none())
+            || (self.category == "Tests"
+                && (self.explanation.starts_with("Stale")
+                    || self.explanation.contains("changed during")))
+    }
+}
