@@ -45,7 +45,8 @@ fn table(text: &str) -> Option<(&str, &str)> {
 
 pub fn evaluate(repo: &Repo, r: &mut Receipt) {
     skipped_jobs(r);
-    for (i, text) in crate::markdown::lines(&r.reply) {
+    for (i, clause) in crate::markdown::clauses(&r.reply) {
+        let text = clause.as_str();
         let plain = text.trim_start_matches("- ").replace("**", "");
         let lower = plain.trim_end_matches('.').to_ascii_lowercase();
         if let Some(f) = artifact(repo, r, i + 1, text) {

@@ -3,7 +3,7 @@ use crate::model::Claim;
 // Match whole statements only. A substring inside a negation is not a claim.
 pub fn extract(summary: &str) -> Vec<Claim> {
     let mut claims = Vec::new();
-    for (_, line) in crate::markdown::lines(summary) {
+    for (_, line) in crate::markdown::clauses(summary) {
         let line = line
             .trim()
             .trim_start_matches("- ")
@@ -59,4 +59,17 @@ pub fn count_claim(text: &str) -> Option<usize> {
         ("passed", None, None) | ("tests", Some("passed"), None) => Some(n),
         _ => None,
     }
+}
+
+#[test]
+fn ignore_examples_and_decompose_operations() {
+    let reply = "## Changes\n- I updated `src/lib.rs` and `a.rs` and tests passed.\nEdited a.rs\n> Modified fake.rs\n~~~\nModified fake.rs\n~~~\n## Commits\n- Added fake.rs";
+    assert_eq!(
+        extract(reply),
+        [
+            Claim::Modified("src/lib.rs".into()),
+            Claim::Modified("a.rs".into()),
+            Claim::TestsPassed
+        ]
+    );
 }
