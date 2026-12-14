@@ -4,12 +4,22 @@ Groundtruth is a local terminal dashboard for checking coding-agent claims again
 
 ## Get started
 
-Install with a recent stable Rust toolchain and Git on your PATH. From this checkout, run `cargo install --path . --locked`. In the repository you want to monitor, run these commands.
+Install with a recent stable Rust toolchain and Git on your PATH. From this checkout, run `cargo install --path . --locked`. Run `groundtruth` inside a repository to browse its local prompts. No active agent or setup is required for history.
 
-```sh
-groundtruth init
-groundtruth
-```
+Select a prompt with the arrow keys and press Enter, or click the row. Its receipt shows the request, reported delivery, command and test evidence, progress updates, and full reply. Esc or right-click returns to the list. Press **r** to refresh or **l** for the live audit.
+
+### History and receipts
+
+Groundtruth reads local Codex JSONL files under `$CODEX_HOME/sessions` and `archived_sessions` (default `~/.codex`), and Claude Code project logs under `$CLAUDE_CONFIG_DIR/projects` (default `~/.claude`). It selects sessions by their recorded working directory. Transcript formats vary by version. Missing, moved, remote or disabled history may leave gaps. Codex subagent logs are excluded.
+
+- **Transcript** receipts show recorded events. A reply is the agent’s account of its work. Command summaries can come from partial output or compound shell commands. A shell exit code may only reflect the last command. Repeated runs can cover the same tests.
+- **Not run** lists explicit skipped, ignored or deselected test names when available. Counts may be available without names. An absent test record leaves coverage unknown.
+- **Audit saved** adds Groundtruth findings frozen at the end of that prompt. Old transcripts cannot reconstruct missing repository snapshots. Live audit separately compares the entire current session with its starting baseline.
+- `groundtruth history --json` prints receipts including prompts and agent replies. Treat its output as sensitive. Groundtruth reads transcripts in memory without copying them into its session directory.
+
+### Enable new per-prompt audits
+
+Run `groundtruth init` to install hooks, including when upgrading from a version without UserPromptSubmit. Review the updated commands and start a new agent session. The prompt hook takes an additional working-tree snapshot, which can add latency in large repositories. Stop saves the findings under the Git data directory in `groundtruth/receipts`. Matching uses the agent session and Codex turn ID, or a prompt hash when a turn ID is unavailable. Ambiguous matches remain transcript-only.
 
 Choose **codex**, **claude**, **both**, or **manual** when prompted. Pressing Enter or running without a terminal starts a manual baseline. Each init starts a new session. For unattended setup, use one of these explicit choices.
 
@@ -52,7 +62,9 @@ Agent Stop hooks supply the summary automatically. The manual command replaces t
 | Key | Action |
 | --- | --- |
 | ↑ / ↓ or k / j | Move selection |
-| Enter / Esc | Toggle / close evidence |
+| Enter / Esc | Open receipt or evidence / go back |
+| Click / right-click | Open a prompt / return to history |
+| r / l | Refresh history / toggle live audit |
 | PgUp / PgDn | Scroll evidence |
 | Tab | Switch between findings and newest-first timeline |
 | v / c | Cycle verdict / category filters |
@@ -62,7 +74,7 @@ Agent Stop hooks supply the summary automatically. The manual command replaces t
 
 1. [Repository inspection](src/repo.rs) uses Git to enumerate tracked and non-ignored untracked paths. SHA-256 fingerprints include file type and Unix executable status. Existing staged, unstaged, and untracked contents become the baseline. Changes to staging alone are invisible. Two matching scans reduce races. A mismatch stops that audit and the TUI retries. This costs two full reads per refresh and cannot detect transient edits that are reverted between observations. Changes to ignore rules can change visibility. Submodule internals and non-UTF-8 paths are unsupported.
 2. [Hooks](src/hooks.rs) normalize lifecycle and tool metadata into [domain events](src/model.rs). SessionStart captures a new baseline, with same-session compaction preserving it. Only one session per Git worktree is active. Late events from another session are rejected. Installing both integrations lets you switch agents between sessions.
-3. [Session storage](src/session.rs) uses a JSON file per session under the directory returned by `git rev-parse --absolute-git-dir`, in the `groundtruth` subdirectory. A file lock serializes writers and a rename publishes each revision. This keeps the first version inspectable and avoids a database. Each update rewrites the session. Large histories will need indexing or incremental persistence. Only the latest session is exposed in the UI.
+3. [Session storage](src/session.rs) uses a JSON file per session under the directory returned by `git rev-parse --absolute-git-dir`, in the `groundtruth` subdirectory. A file lock serializes writers and a rename publishes each revision. This keeps the first version inspectable and avoids a database. Each update rewrites the session. Large histories will need indexing or incremental persistence. Live audit uses the latest session. The prompt browser reads historical transcripts and saved findings separately.
 4. [Extraction](src/claims.rs) is deterministic. [Rules](src/rules.rs) consume a read-only context and append findings. Add a function to the rule list and exercise it in [workflow tests](tests/workflow.rs). Test freshness compares the entire visible tree before, after, and now. Even documentation or a newly generated Cargo.lock can invalidate evidence. Ignored files, environment changes, external inputs, and forged harness output remain outside this model.
 5. The [UI event loop](src/ui/mod.rs) receives reports over a bounded channel from a worker that waits two seconds between inspections. [State](src/ui/state.rs) handles keys and selection. [Rendering](src/ui/render.rs) only paints the current report. The CLI uses the same audit engine.
 
@@ -78,4 +90,4 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-Workflow tests use disposable Git repositories, real Cargo test processes, and synthetic Codex and Claude Code hook inputs. The dashboard test uses Ratatui's in-memory backend.
+Workflow tests use disposable Git repositories, real Cargo test processes, and synthetic Codex and Claude Code hook inputs. Dashboard and mouse tests use Ratatui’s in-memory backend.
