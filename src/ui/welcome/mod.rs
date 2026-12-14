@@ -52,8 +52,10 @@ impl Welcome {
         match result {
             Err(e) => self.error = Some(format!("{e:#}")),
             Ok(Update::List(projects, current)) => {
-                let index = current
-                    .and_then(|root| projects.roots.iter().position(|p| p == &root))
+                let index = self
+                    .selected()
+                    .or(current.as_ref())
+                    .and_then(|root| projects.roots.iter().position(|p| p == root))
                     .or(self.list.selected())
                     .unwrap_or(0);
                 self.projects = projects;
