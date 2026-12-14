@@ -1,0 +1,72 @@
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct FileState {
+    pub digest: String,
+    pub dependencies: Option<BTreeMap<String,String>>,
+}
+
+pub type Snapshot = BTreeMap<String, FileState>;
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Session {
+    pub id: String,
+    pub started: u64,
+    pub agent: Option<String>,
+    pub baseline: Snapshot,
+    pub events: Vec<Event>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Event {
+    pub at: u64,
+    pub kind: EventKind,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub enum EventKind {
+    Started,
+    Tool { phase: String, name: String },
+    TestStarted { id: String, command: String, before: String },
+    TestFinished { id: String, code: Option<i32>, after: String, passed: usize, failed: usize },
+    Summary(Vec<Claim>),
+    Ended,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub enum Claim {
+    Modified(String),
+    DependenciesChanged(bool),
+    TestsPassed,
+    AllTestsPassed,
+}
+
+#[derive(Debug, Serialize, PartialEq, Clone, Copy)]
+pub enum Verdict { Verified, Contradicted, Unknown }
+
+#[derive(Debug, Serialize)]
+pub struct Evidence {
+    pub path: Option<String>,
+    pub detail: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Finding {
+    pub category: &'static str,
+    pub claim: Option<Claim>,
+    pub verdict: Verdict,
+    pub title: String,
+    pub explanation: String,
+    pub evidence: Vec<Evidence>,
+    pub limitation: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Report {
+    pub session: String,
+    pub started: u64,
+    pub status: &'static str,
+    pub timeline: Vec<Event>,
+    pub findings: Vec<Finding>,
+}
