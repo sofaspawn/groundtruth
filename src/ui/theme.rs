@@ -19,3 +19,26 @@ pub fn keys(items: &[(&'static str, &'static str)]) -> Line<'static> {
 pub fn brand() -> Span<'static> {
     "  GROUNDTRUTH  ".fg(INK).bg(MINT).bold()
 }
+
+/// Keep the distinguishing end of a long path visible in a narrow pane.
+pub fn path_label(path: &std::path::Path, width: u16) -> String {
+    let value = path.to_string_lossy();
+    if Line::from(value.as_ref()).width() <= usize::from(width) {
+        return value.into_owned();
+    }
+    let mut size = 1;
+    let mut start = value.len();
+    for (index, c) in value.char_indices().rev() {
+        size += Line::from(c.to_string()).width();
+        if size > usize::from(width) {
+            break;
+        }
+        start = index;
+    }
+    format!("…{}", &value[start..])
+}
+
+#[test]
+fn path_keeps_unicode_directory_names() {
+    assert_eq!(path_label(std::path::Path::new("/alpha/项目"), 6), "…/项目");
+}

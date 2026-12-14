@@ -63,7 +63,7 @@ impl Welcome {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             let mut lines = vec![
                 Line::from(name).white().bold(),
-                Line::from(path.display().to_string()).fg(MUTED),
+                Line::from(path_label(path, area.width.saturating_sub(5))).fg(MUTED),
             ];
             if self.row_height == 3 {
                 lines.push(Line::default())
@@ -122,7 +122,10 @@ impl Welcome {
             Constraint::Min(1),
         ])
         .areas(area);
-        frame.render_widget(Line::from(self.root.display().to_string()).fg(MUTED), root);
+        frame.render_widget(
+            Line::from(path_label(&self.root, root.width)).fg(MUTED),
+            root,
+        );
         let default = if self.initialized {
             "Keep existing settings"
         } else {
