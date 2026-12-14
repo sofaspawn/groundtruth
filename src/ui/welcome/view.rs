@@ -114,3 +114,44 @@ impl Welcome {
         );
     }
 }
+
+impl Welcome {
+    fn setup(&self, frame: &mut Frame, area: Rect) {
+        let [root, options] = Layout::vertical([
+            Constraint::Length(if area.height >= 7 { 2 } else { 1 }),
+            Constraint::Min(1),
+        ])
+        .areas(area);
+        frame.render_widget(Line::from(self.root.display().to_string()).fg(MUTED), root);
+        let default = if self.initialized {
+            "Keep existing settings"
+        } else {
+            "Manual · no hooks"
+        };
+        let mut state = ratatui::widgets::ListState::default().with_selected(Some(self.choice));
+        let list = List::new([default, "Codex", "Claude Code", "Codex + Claude Code"])
+            .highlight_symbol("  ›  ")
+            .highlight_style(Style::new().fg(MINT).bg(FOCUS).bold());
+        frame.render_stateful_widget(list, options, &mut state);
+    }
+
+    fn confirm(&self, frame: &mut Frame, area: Rect) {
+        let text = if self.page == Page::Remove {
+            format!(
+                "Remove {} from the saved list?\n\nFiles, sessions and hooks will stay in place.",
+                self.selected().unwrap().display()
+            )
+        } else {
+            let files = match super::CHOICES[self.choice] {
+                super::Setup::Codex => ".codex/hooks.json",
+                super::Setup::Claude => ".claude/settings.local.json",
+                _ => ".codex/hooks.json and .claude/settings.local.json",
+            };
+            format!(
+                "Install Groundtruth hooks in {}?\n\nUpdate {files} to record agent events and repository snapshots locally.",
+                self.root.display()
+            )
+        };
+        frame.render_widget(Paragraph::new(text).wrap(Wrap { trim: false }), area);
+    }
+}
