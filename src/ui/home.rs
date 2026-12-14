@@ -157,3 +157,51 @@ impl Browser {
         }
     }
 }
+
+#[test]
+fn click_opens_the_second_prompt_and_returns_to_it() {
+    use crate::history::Receipt;
+    use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+    use ratatui::{Terminal, backend::TestBackend};
+    let mut browser = Browser {
+        history: Some(History {
+            receipts: ["first", "second"]
+                .map(|prompt| Receipt {
+                    prompt: prompt.into(),
+                    reply: format!("Delivered {prompt}"),
+                    ..Default::default()
+                })
+                .into(),
+            unreadable: 0,
+        }),
+        ..Default::default()
+    };
+    browser.move_by(0);
+    let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+    terminal
+        .draw(|frame| browser.draw(frame, "example"))
+        .unwrap();
+    let mut event = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: browser.rows.x,
+        row: browser.rows.y + 3,
+        modifiers: KeyModifiers::NONE,
+    };
+    browser.mouse(event);
+    terminal
+        .draw(|frame| browser.draw(frame, "example"))
+        .unwrap();
+    let content: String = terminal
+        .backend()
+        .buffer()
+        .content
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect();
+    assert!(content.contains("Delivered second"));
+    assert!(!content.contains("Delivered first"));
+    event.kind = MouseEventKind::Down(MouseButton::Right);
+    browser.mouse(event);
+    assert_eq!(browser.scroll, None);
+    assert_eq!(browser.selection.selected(), Some(1));
+}
