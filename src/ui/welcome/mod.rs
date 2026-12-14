@@ -199,3 +199,61 @@ impl Welcome {
         Some(Job::Open(root))
     }
 }
+
+impl Welcome {
+    pub fn choose(
+        &mut self,
+        terminal: &mut ratatui::DefaultTerminal,
+    ) -> anyhow::Result<Option<(Repo, bool)>> {
+        use crossterm::event::{self, Event, KeyEventKind, MouseButton, MouseEventKind};
+        use std::sync::mpsc::TryRecvError;
+        let mut pending = self.launch(Job::Load);
+        loop {
+            if self.busy.is_some() {
+                let result = match pending.try_recv() {
+                    Ok(data) => Some(data),
+                    Err(TryRecvError::Empty) => None,
+                    Err(TryRecvError::Disconnected) => {
+                        Some(Err(anyhow::anyhow!("Project operation interrupted")))
+                    }
+                };
+                if let Some(data) = result
+                    && let Some(project) = self.update(data)
+                {
+                    return Ok(Some(project));
+                }
+            }
+            terminal.draw(|frame| self.draw(frame))?;
+            if self.busy.is_some() && !event::poll(std::time::Duration::from_millis(80))? {
+                continue;
+            }
+            let job = match event::read()? {
+                Event::Key(k) if k.kind != KeyEventKind::Release => {
+                    if self.busy.is_some() {
+                        continue;
+                    }
+                    if (self.page != Page::Directory && k.code == KeyCode::Char('q'))
+                        || (k.modifiers.contains(KeyModifiers::CONTROL)
+                            && k.code == KeyCode::Char('c'))
+                    {
+                        return Ok(None);
+                    }
+                    self.key(k)
+                }
+                Event::Paste(s) if self.page == Page::Directory && self.busy.is_none() => {
+                    self.insert(&s);
+                    None
+                }
+                Event::Mouse(m)
+                    if self.busy.is_none() && m.kind == MouseEventKind::Down(MouseButton::Left) =>
+                {
+                    self.click(m.column, m.row)
+                }
+                _ => None,
+            };
+            if let Some(job) = job {
+                pending = self.launch(job)
+            }
+        }
+    }
+}
