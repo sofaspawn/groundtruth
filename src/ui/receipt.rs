@@ -21,15 +21,14 @@ pub fn draw(frame: &mut Frame, r: &Receipt, scroll: &mut u16) {
     );
     let mut lines = vec![
         Line::from("REQUEST").cyan().bold(),
-        Line::from(
-            r.prompt
-                .lines()
-                .next()
-                .unwrap_or_default()
-                .chars()
-                .take(150)
-                .collect::<String>(),
-        ),
+        Line::from(preview(&r.prompt, 120)),
+        Line::default(),
+        Line::from("REPORTED DELIVERY").cyan().bold(),
+        Line::from(if r.reply.is_empty() {
+            "No final reply recorded".into()
+        } else {
+            preview(&r.reply, 120)
+        }),
         Line::default(),
         Line::from("EXECUTION EVIDENCE").cyan().bold(),
         Line::from(format!(
@@ -90,7 +89,7 @@ pub fn draw(frame: &mut Frame, r: &Receipt, scroll: &mut u16) {
         section("AGENT INTENT  /  first update", plan)
     }
     if !r.reply.is_empty() {
-        section("REPORTED DELIVERY  /  agent reply", &r.reply)
+        section("FULL AGENT REPLY", &r.reply)
     }
     section("FULL PROMPT", &r.prompt);
     if r.updates.len() > 1 {
@@ -128,4 +127,23 @@ pub fn draw(frame: &mut Frame, r: &Receipt, scroll: &mut u16) {
         .cyan(),
         footer,
     );
+}
+
+pub fn preview(text: &str, limit: usize) -> String {
+    let text = if text.starts_with("[File: ") {
+        text.split_once("] ").map_or(text, |(_, s)| s)
+    } else {
+        text
+    };
+    let text = text.lines().next().unwrap_or("Attachment");
+    if text.chars().count() > limit {
+        format!(
+            "{}…",
+            text.chars()
+                .take(limit.saturating_sub(1))
+                .collect::<String>()
+        )
+    } else {
+        text.to_owned()
+    }
 }

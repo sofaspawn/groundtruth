@@ -88,24 +88,29 @@ impl Browser {
             .border_style(Style::new().dark_gray());
         self.rows = block.inner(area);
         let items = history.receipts.iter().map(|r| {
-            let prompt = if r.prompt.starts_with("[File: ") {
-                r.prompt.split_once("] ").map_or(&*r.prompt, |(_, s)| s)
-            } else {
-                &r.prompt
-            };
             let when = r.at.chars().take(16).collect::<String>().replace('T', " ");
+            let zone = if r.at.ends_with('Z') { " UTC" } else { "" };
             let status = if r.incomplete {
                 "partial"
+            } else if !r.findings.is_empty() {
+                "audit saved"
             } else {
-                "reply recorded"
+                "transcript"
             };
             ListItem::new(vec![
-                Line::from(prompt.lines().next().unwrap_or("Attachment").to_owned())
-                    .bold()
-                    .white(),
+                Line::from(super::receipt::preview(
+                    &r.prompt,
+                    area.width.saturating_sub(7).into(),
+                ))
+                .bold()
+                .white(),
                 Line::from(vec![
                     r.provider.cyan(),
-                    format!("   {when}   ·   {status}   ·   {} commands", r.commands).gray(),
+                    format!(
+                        "   {when}{zone}   ·   {status}   ·   {} commands",
+                        r.commands
+                    )
+                    .gray(),
                 ]),
                 Line::default(),
             ])
