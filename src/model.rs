@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct FileState {
     pub digest: String,
-    pub dependencies: Option<BTreeMap<String,String>>,
+    pub dependencies: Option<BTreeMap<String, String>>,
 }
 
 pub type Snapshot = BTreeMap<String, FileState>;
@@ -27,9 +27,22 @@ pub struct Event {
 #[derive(Debug, Serialize, Deserialize)]
 pub enum EventKind {
     Started,
-    Tool { phase: String, name: String },
-    TestStarted { id: String, command: String, before: String },
-    TestFinished { id: String, code: Option<i32>, after: String, passed: usize, failed: usize },
+    Tool {
+        phase: String,
+        name: String,
+    },
+    TestStarted {
+        id: String,
+        command: String,
+        before: String,
+    },
+    TestFinished {
+        id: String,
+        code: Option<i32>,
+        after: String,
+        passed: usize,
+        failed: usize,
+    },
     Summary(Vec<Claim>),
     Ended,
 }
@@ -43,9 +56,13 @@ pub enum Claim {
 }
 
 #[derive(Debug, Serialize, PartialEq, Clone, Copy)]
-pub enum Verdict { Verified, Contradicted, Unknown }
+pub enum Verdict {
+    Verified,
+    Contradicted,
+    Unknown,
+}
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Evidence {
     pub path: Option<String>,
     pub detail: String,

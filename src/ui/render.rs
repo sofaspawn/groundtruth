@@ -1,0 +1,134 @@
+use super::state::App;
+use crate::model::{EventKind, Verdict};
+use ratatui::{
+    prelude::*,
+    widgets::{Block, List, ListItem, Paragraph, Wrap},
+};
+
+fn label(event: &EventKind) -> String {
+    match event {
+        EventKind::Started => "Baseline captured".into(),
+        EventKind::Tool { phase, name } => format!("{phase}  {name}"),
+        EventKind::Summary(c) => format!("Summary  ·  {} recognized claims", c.len()),
+        EventKind::Ended => "Session ended".into(),
+        EventKind::TestStarted { command, .. } => format!("Started  {command}"),
+        EventKind::TestFinished {
+            code,
+            passed,
+            failed,
+            ..
+        } => format!("Result  {passed} passed  {failed} failed  exit {code:?}"),
+    }
+}
+
+pub fn draw(frame: &mut Frame, app: &mut App) {
+    let [header, body, footer] = Layout::vertical([
+        Constraint::Length(2),
+        Constraint::Min(1),
+        Constraint::Length(1),
+    ])
+    .areas(frame.area());
+    let status = app.report.as_ref().map_or("Inspecting".into(), |r| {
+        format!(
+            "{}   ·   {} events   ·   {}",
+            r.status,
+            r.timeline.len(),
+            r.session
+        )
+    });
+    frame.render_widget(
+        Line::from(vec![
+            "  GROUNDTRUTH  ".black().on_cyan().bold(),
+            format!("   {status}").cyan(),
+        ]),
+        header,
+    );
+    frame.render_widget(
+        Line::from(
+            " ↑↓ move   Enter evidence   PgUp/Dn scroll   Tab timeline   v verdict   q quit",
+        )
+        .dark_gray(),
+        footer,
+    );
+    let Some(report) = &app.report else {
+        frame.render_widget(
+            Paragraph::new(app.error.as_deref().unwrap_or(" Reading working tree…"))
+                .wrap(Wrap { trim: false })
+                .yellow(),
+            body,
+        );
+        return;
+    };
+    let (area, detail) = if app.expanded && !app.timeline {
+        let [a, b] =
+            Layout::vertical([Constraint::Percentage(42), Constraint::Percentage(58)]).areas(body);
+        (a, Some(b))
+    } else {
+        (body, None)
+    };
+    let findings: Vec<_> = report
+        .findings
+        .iter()
+        .filter(|f| app.filter.is_none_or(|v| f.verdict == v))
+        .collect();
+    let (title, items): (String, Vec<ListItem>) = if app.timeline {
+        (
+            " Timeline · newest first ".into(),
+            report
+                .timeline
+                .iter()
+                .rev()
+                .map(|e| ListItem::new(format!(" {}   {}", e.at, label(&e.kind))))
+                .collect(),
+        )
+    } else {
+        let filter = app.filter.map_or("All".into(), |v| format!("{v:?}"));
+        (
+            format!(" Findings · {filter} · {} ", findings.len()),
+            findings
+                .iter()
+                .map(|f| {
+                    let color = match f.verdict {
+                        Verdict::Verified => Color::Green,
+                        Verdict::Contradicted => Color::Red,
+                        Verdict::Unknown => Color::Yellow,
+                    };
+                    ListItem::new(Line::from(vec![
+                        format!("{:<15}", format!("{:?}", f.verdict))
+                            .fg(color)
+                            .bold(),
+                        format!("{:<15}", f.category).cyan(),
+                        f.title.clone().into(),
+                    ]))
+                })
+                .collect(),
+        )
+    };
+    let list = List::new(items)
+        .block(
+            Block::bordered()
+                .title(title)
+                .border_style(Style::new().dark_gray()),
+        )
+        .highlight_symbol(" › ")
+        .highlight_style(Style::new().bg(Color::Rgb(37, 49, 65)).bold());
+    frame.render_stateful_widget(list, area, &mut app.list);
+    if let Some(area) = detail
+        && let Some(f) = app.list.selected().and_then(|i| findings.get(i))
+    {
+        let mut lines = vec![Line::from(f.explanation.as_str()).bold(), Line::default()];
+        for e in &f.evidence {
+            if let Some(path) = &e.path {
+                lines.push(Line::from(path.as_str()).cyan())
+            }
+            lines.extend(e.detail.lines().map(Line::from));
+        }
+        lines.push(Line::default());
+        lines.push(Line::from(f.limitation).yellow());
+        let text = Paragraph::new(lines)
+            .block(Block::bordered().title(" Evidence & limits ").cyan())
+            .wrap(Wrap { trim: false })
+            .scroll((app.scroll, 0));
+        frame.render_widget(text, area);
+    }
+}

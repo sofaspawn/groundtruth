@@ -1,0 +1,193 @@
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::Write,
+    process::{Command, Output, Stdio},
+};
+use tempfile::TempDir;
+
+struct Project(TempDir);
+impl Project {
+    fn new() -> Self {
+        let p = Self(tempfile::tempdir().unwrap());
+        p.git(&["init", "-q"]);
+        p
+    }
+    fn git(&self, args: &[&str]) {
+        assert!(
+            Command::new("git")
+                .args(args)
+                .current_dir(self.0.path())
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
+    fn write(&self, path: &str, text: &str) {
+        fs::write(self.0.path().join(path), text).unwrap();
+    }
+    fn invoke(&self, args: &[&str], input: &str) -> Output {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_groundtruth"))
+            .args(args)
+            .current_dir(self.0.path())
+            .env("CARGO_NET_OFFLINE", "true")
+            .env_remove("CARGO_TARGET_DIR")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    }
+    fn ok(&self, args: &[&str]) -> Output {
+        let o = self.invoke(args, "");
+        assert!(o.status.success(), "{o:?}");
+        o
+    }
+    fn audit(&self) -> Value {
+        serde_json::from_slice(&self.ok(&["audit", "--last", "--json"]).stdout).unwrap()
+    }
+    fn hook(&self, data: Value) {
+        let o = self.invoke(&["hook"], &data.to_string());
+        assert!(o.status.success(), "{o:?}");
+    }
+}
+fn finding<'a>(report: &'a Value, title: &str) -> &'a Value {
+    report["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["title"] == title)
+        .unwrap_or_else(|| panic!("{title} missing: {report}"))
+}
+
+#[test]
+fn dirty_baseline_and_missing_evidence() {
+    let p = Project::new();
+    p.write("tracked", "initial");
+    p.git(&["add", "tracked"]);
+    p.write("tracked", "dirty");
+    p.write("untracked", "existing");
+    p.ok(&["init"]);
+    assert_eq!(p.audit()["findings"].as_array().unwrap().len(), 1);
+    p.ok(&[
+        "summary",
+        "Modified tracked\nModified untracked\nTests passed\nModified absent",
+    ]);
+    p.write("untracked", "new");
+    let report = p.audit();
+    for (name, expected) in [
+        ("Modified tracked", "Contradicted"),
+        ("Modified untracked", "Verified"),
+        ("Modified absent", "Unknown"),
+        ("Recorded tests passed", "Unknown"),
+    ] {
+        assert_eq!(finding(&report, name)["verdict"], expected);
+    }
+    fs::remove_file(p.0.path().join("tracked")).unwrap();
+    assert_eq!(finding(&p.audit(), "Deleted tracked")["category"], "Files");
+}
+
+#[test]
+fn dependency_tables_and_parse_errors() {
+    let p = Project::new();
+    p.write("Cargo.toml", "[dependencies]\nold='1'");
+    p.write("package.json", "{}");
+    p.ok(&["init"]);
+    p.ok(&["summary", "No dependency changes"]);
+    p.write("Cargo.toml", "[dependencies]\nold='2'");
+    p.write("package.json", r#"{"devDependencies":{"demo":"1"}}"#);
+    let report = p.audit();
+    let f = finding(&report, "Dependencies unchanged");
+    assert_eq!(f["verdict"], "Contradicted");
+    assert_eq!(f["evidence"].as_array().unwrap().len(), 2);
+    p.write("Cargo.toml", "[dependencies]\nold='1'");
+    p.write("package.json", "{");
+    assert_eq!(
+        finding(&p.audit(), "Dependencies unchanged")["verdict"],
+        "Unknown"
+    );
+}
+
+#[test]
+fn real_cargo_runs_and_freshness() {
+    let p = Project::new();
+    p.write(".gitignore", "/target\n/Cargo.lock\n");
+    p.write(
+        "Cargo.toml",
+        "[package]\nname='sample'\nversion='0.1.0'\nedition='2021'\n[lib]\npath='lib.rs'",
+    );
+    p.write("lib.rs", "#[test] fn works(){}");
+    p.ok(&["init"]);
+    p.ok(&["run", "--", "cargo", "test", "works"]);
+    p.ok(&["summary", "Tests passed\nAll tests passed"]);
+    let report = p.audit();
+    assert_eq!(
+        finding(&report, "Recorded tests passed")["verdict"],
+        "Verified"
+    );
+    assert_eq!(finding(&report, "All tests passed")["verdict"], "Unknown");
+    p.write("lib.rs", "#[test] fn fails(){panic!()}");
+    assert!(
+        finding(&p.audit(), "Recorded tests passed")["explanation"]
+            .as_str()
+            .unwrap()
+            .contains("Stale")
+    );
+    assert!(
+        !p.invoke(&["run", "--", "cargo", "test"], "")
+            .status
+            .success()
+    );
+    p.ok(&["summary", "Tests passed"]);
+    assert_eq!(
+        finding(&p.audit(), "Recorded tests passed")["verdict"],
+        "Contradicted"
+    );
+    p.ok(&["run", "--", "cargo", "test", "no_match"]);
+    p.ok(&["summary", "Tests passed"]);
+    assert_eq!(
+        finding(&p.audit(), "Recorded tests passed")["verdict"],
+        "Unknown"
+    );
+}
+
+#[test]
+fn claude_hooks_preserve_settings_and_discard_raw_content() {
+    let p = Project::new();
+    fs::create_dir(p.0.path().join(".claude")).unwrap();
+    p.write(
+        ".claude/settings.local.json",
+        r#"{"permissions":{},"hooks":{"Stop":[{"hooks":[]}]}}"#,
+    );
+    p.ok(&["init", "--claude"]);
+    p.ok(&["init", "--claude"]);
+    let settings: Value =
+        serde_json::from_slice(&fs::read(p.0.path().join(".claude/settings.local.json")).unwrap())
+            .unwrap();
+    assert_eq!(settings["permissions"], json!({}));
+    assert_eq!(settings["hooks"]["Stop"].as_array().unwrap().len(), 2);
+    p.hook(json!({"hook_event_name":"SessionStart","session_id":"a"}));
+    p.hook(json!({"hook_event_name":"PostToolUse","session_id":"a","tool_name":"Bash","tool_response":{"stdout":"secret"}}));
+    p.write("new", "x");
+    p.hook(json!({"hook_event_name":"Stop","session_id":"a","last_assistant_message":"Modified new\nNot all tests passed\nsecret"}));
+    let report = p.audit();
+    assert_eq!(report["timeline"].as_array().unwrap().len(), 3);
+    assert_eq!(finding(&report, "Added new")["claim"]["Modified"], "new");
+    assert!(finding(&report, "Recorded tests passed")["claim"].is_null());
+    assert!(!report.to_string().contains("secret"));
+    assert!(
+        !p.invoke(
+            &["hook"],
+            r#"{"hook_event_name":"SessionEnd","session_id":"b"}"#
+        )
+        .status
+        .success()
+    );
+}
