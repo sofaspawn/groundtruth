@@ -15,6 +15,18 @@ pub fn run(repo: Repo) -> Result<()> {
         .to_string_lossy()
         .into_owned();
     let mut live = false;
+    let mut browser = home::Browser::default();
+    let (results, history) = mpsc::channel();
+    let (reload, requests) = mpsc::sync_channel(1);
+    let source = repo.clone();
+    thread::spawn(move || {
+        while requests.recv().is_ok() {
+            if results.send(crate::history::load(&source)).is_err() {
+                break;
+            }
+        }
+    });
+    reload.send(())?;
     let (send, receive) = mpsc::sync_channel(1);
     thread::spawn(move || {
         loop {
@@ -30,16 +42,21 @@ pub fn run(repo: Repo) -> Result<()> {
         let mut app = App::default();
         let mut dirty = true;
         loop {
+            if let Ok(data) = history.try_recv() {
+                browser.history = Some(data);
+                browser.move_by(0);
+                dirty = true;
+            }
             if let Ok(update) = receive.try_recv() {
                 app.update(update);
                 dirty = true;
             }
             if dirty {
                 terminal.draw(|frame| {
-                    if live {render::draw(frame, &mut app)}
-                    else {
-                        let area=home::draw(frame,&project);
-                        home::message(frame,area,"Open Live audit to inspect your latest Groundtruth session. Press Esc to return.");
+                    if live {
+                        render::draw(frame, &mut app)
+                    } else {
+                        browser.draw(frame, &project)
                     }
                 })?;
                 dirty = false;
@@ -47,6 +64,16 @@ pub fn run(repo: Repo) -> Result<()> {
             if event::poll(Duration::from_millis(100))? {
                 match event::read()? {
                     Event::Key(key) if key.kind != KeyEventKind::Release => {
+                        if !live {
+                            match key.code {
+                                KeyCode::Up | KeyCode::Char('k') => browser.move_by(-1),
+                                KeyCode::Down | KeyCode::Char('j') => browser.move_by(1),
+                                KeyCode::Char('r') => {
+                                    let _ = reload.try_send(());
+                                }
+                                _ => {}
+                            }
+                        }
                         if key.code == KeyCode::Char('l') {
                             live = !live
                         } else if live && key.code == KeyCode::Esc && !app.expanded {

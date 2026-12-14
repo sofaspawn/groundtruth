@@ -22,10 +22,89 @@ pub fn draw(frame: &mut Frame, project: &str) -> Rect {
         ]),
         banner,
     );
-    frame.render_widget(Paragraph::new(" l  Live audit     q  Quit").cyan(), footer);
+    frame.render_widget(
+        Paragraph::new(" ↑↓  Select     r  Refresh     l  Live audit     q  Quit").cyan(),
+        footer,
+    );
     body
 }
 
 pub fn message(frame: &mut Frame, area: Rect, text: &str) {
     frame.render_widget(Paragraph::new(text).wrap(Wrap { trim: false }).gray(), area);
+}
+
+use crate::history::History;
+use ratatui::widgets::{Block, List, ListItem, ListState};
+
+#[derive(Default)]
+pub struct Browser {
+    pub history: Option<History>,
+    pub selection: ListState,
+    pub rows: Rect,
+}
+
+impl Browser {
+    pub fn move_by(&mut self, delta: isize) {
+        let count = self.history.as_ref().map_or(0, |h| h.receipts.len());
+        let index = self
+            .selection
+            .selected()
+            .unwrap_or_default()
+            .saturating_add_signed(delta);
+        self.selection
+            .select((count > 0).then(|| index.min(count - 1)));
+    }
+
+    pub fn draw(&mut self, frame: &mut Frame, project: &str) {
+        let area = draw(frame, project);
+        let Some(history) = &self.history else {
+            return message(frame, area, "Reading local Codex and Claude Code history…");
+        };
+        if history.receipts.is_empty() {
+            return message(
+                frame,
+                area,
+                "No local prompts found for this repository.\n\nStart Codex or Claude Code here, then refresh. For live file and test checks, run groundtruth init in another pane.",
+            );
+        }
+        let title = format!(
+            " Prompt history   {}   ·   newest first ",
+            history.receipts.len()
+        );
+        let block = Block::bordered()
+            .title(title)
+            .border_style(Style::new().dark_gray());
+        self.rows = block.inner(area);
+        let items = history.receipts.iter().map(|r| {
+            let prompt = if r.prompt.starts_with("[File: ") {
+                r.prompt.split_once("] ").map_or(&*r.prompt, |(_, s)| s)
+            } else {
+                &r.prompt
+            };
+            let when = r.at.chars().take(16).collect::<String>().replace('T', " ");
+            let status = if r.incomplete {
+                "partial"
+            } else {
+                "reply recorded"
+            };
+            ListItem::new(vec![
+                Line::from(prompt.lines().next().unwrap_or("Attachment").to_owned())
+                    .bold()
+                    .white(),
+                Line::from(vec![
+                    r.provider.cyan(),
+                    format!("   {when}   ·   {status}   ·   {} commands", r.commands).gray(),
+                ]),
+                Line::default(),
+            ])
+        });
+        frame.render_stateful_widget(
+            List::new(items)
+                .block(block)
+                .highlight_symbol(" › ")
+                .highlight_style(Style::new().bg(Color::Rgb(28, 52, 67))),
+            area,
+            &mut self.selection,
+        );
+    }
 }
