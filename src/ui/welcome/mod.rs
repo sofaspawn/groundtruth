@@ -223,7 +223,13 @@ impl Welcome {
                     return Ok(Some(project));
                 }
             }
-            terminal.draw(|frame| self.draw(frame))?;
+            let mut small = false;
+            terminal.draw(|frame| {
+                small = super::theme::compact_warning(frame);
+                if !small {
+                    self.draw(frame)
+                }
+            })?;
             if self.busy.is_some() && !event::poll(std::time::Duration::from_millis(80))? {
                 continue;
             }
@@ -232,15 +238,20 @@ impl Welcome {
                     if self.busy.is_some() {
                         continue;
                     }
-                    if (self.page != Page::Directory && k.code == KeyCode::Char('q'))
+                    if ((small || self.page != Page::Directory) && k.code == KeyCode::Char('q'))
                         || (k.modifiers.contains(KeyModifiers::CONTROL)
                             && k.code == KeyCode::Char('c'))
                     {
                         return Ok(None);
                     }
+                    if small {
+                        continue;
+                    }
                     self.key(k)
                 }
-                Event::Paste(s) if self.page == Page::Directory && self.busy.is_none() => {
+                Event::Paste(s)
+                    if !small && self.page == Page::Directory && self.busy.is_none() =>
+                {
                     self.insert(&s);
                     None
                 }

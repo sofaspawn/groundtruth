@@ -42,3 +42,18 @@ pub fn path_label(path: &std::path::Path, width: u16) -> String {
 fn path_keeps_unicode_directory_names() {
     assert_eq!(path_label(std::path::Path::new("/alpha/项目"), 6), "…/项目");
 }
+
+pub fn compact_warning(frame: &mut Frame) -> bool {
+    let area = frame.area();
+    if area.width >= 44 && area.height >= 15 {
+        return false;
+    }
+    frame.render_widget(
+        ratatui::widgets::Paragraph::new("Groundtruth\nResize to 44 × 15 or larger\nq Quit")
+            .centered()
+            .fg(MINT)
+            .wrap(ratatui::widgets::Wrap { trim: true }),
+        area,
+    );
+    true
+}

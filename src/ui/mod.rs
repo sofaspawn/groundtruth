@@ -75,6 +75,7 @@ fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo, installed: boo
     });
     let mut app = App::default();
     let mut dirty = true;
+    let mut small = false;
     let mut next = Instant::now();
     loop {
         if (live || browser.ledger.is_none()) && Instant::now() >= next {
@@ -106,6 +107,10 @@ fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo, installed: boo
         }
         if dirty {
             terminal.draw(|frame| {
+                small = theme::compact_warning(frame);
+                if small {
+                    return;
+                }
                 if live {
                     render::draw(frame, &mut app)
                 } else {
@@ -117,6 +122,9 @@ fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo, installed: boo
         if event::poll(Duration::from_millis(100))? {
             match event::read()? {
                 Event::Key(key) if key.kind != KeyEventKind::Release => {
+                    if small && !matches!(key.code, KeyCode::Char('q' | 'c')) {
+                        continue;
+                    }
                     if !live && let Some(view) = &mut browser.ledger {
                         match key.code {
                             KeyCode::Up | KeyCode::Char('k') => view.move_by(-1),
@@ -156,7 +164,7 @@ fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo, installed: boo
                     }
                     dirty = true;
                 }
-                Event::Mouse(mouse) if !live => {
+                Event::Mouse(mouse) if !live && !small => {
                     browser.mouse(mouse);
                     dirty = true;
                 }
