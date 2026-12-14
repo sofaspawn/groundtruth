@@ -131,6 +131,12 @@ pub fn receive(repo: &Repo, provider: Agent) -> Result<()> {
         "SessionEnd" => EventKind::Ended,
         "PreToolUse" | "PostToolUse" | "PostToolUseFailure" => EventKind::Tool {
             phase: phase.into(),
+            cargo_test: input["tool_name"] == "Bash"
+                && input["tool_input"]["command"]
+                    .as_str()
+                    .is_some_and(|command| {
+                        command.split_whitespace().take(2).eq(["cargo", "test"])
+                    }),
             name: input["tool_name"]
                 .as_str()
                 .context("Missing tool name")?

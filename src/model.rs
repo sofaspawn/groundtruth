@@ -30,6 +30,8 @@ pub enum EventKind {
     Tool {
         phase: String,
         name: String,
+        #[serde(default)]
+        cargo_test: bool,
     },
     TestStarted {
         id: String,

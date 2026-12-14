@@ -236,6 +236,12 @@ fn codex_and_claude_have_separate_hooks_and_session_identity() {
         finding(&report, "Recorded tests passed")["verdict"],
         "Unknown"
     );
+    assert!(
+        finding(&report, "Recorded tests passed")["explanation"]
+            .as_str()
+            .unwrap()
+            .contains("hook")
+    );
     let end = json!({"hook_event_name":"SessionEnd","session_id":"x"});
     assert!(
         !p.invoke(&["hook", "--claude"], &end.to_string())

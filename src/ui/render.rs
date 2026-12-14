@@ -8,7 +8,18 @@ use ratatui::{
 fn label(event: &EventKind) -> String {
     match event {
         EventKind::Started => "Baseline captured".into(),
-        EventKind::Tool { phase, name } => format!("{phase}  {name}"),
+        EventKind::Tool {
+            phase,
+            name,
+            cargo_test,
+        } => {
+            let command = if *cargo_test {
+                " · cargo test (hook only)"
+            } else {
+                ""
+            };
+            format!("{phase}  {name}{command}")
+        }
         EventKind::Summary(c) => format!("Summary  ·  {} recognized claims", c.len()),
         EventKind::Ended => "Session ended".into(),
         EventKind::TestStarted { command, .. } => format!("Started  {command}"),

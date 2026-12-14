@@ -227,7 +227,7 @@ fn dependencies(ctx: &Context, out: &mut Vec<Finding>) {
             verdict,
             explanation: "Compared declared dependencies with the session baseline.".into(),
             evidence: evidence.clone(),
-            limitation:"Standard Cargo and package.json dependency tables only. Excludes lockfiles, patches and resolved versions.",
+            limitation: "Standard Cargo and package.json dependency tables only. Excludes lockfiles, patches and resolved versions.",
         });
     }
 }
@@ -249,7 +249,12 @@ fn tests(ctx: &Context, out: &mut Vec<Finding>) {
     let later_run = events[cutoff..].iter().any(|e| {
         matches!(
             e.kind,
-            EventKind::TestStarted { .. } | EventKind::TestFinished { .. }
+            EventKind::TestStarted { .. }
+                | EventKind::TestFinished { .. }
+                | EventKind::Tool {
+                    cargo_test: true,
+                    ..
+                }
         )
     });
     if claims.is_empty() || later_run {
@@ -277,13 +282,31 @@ fn tests(ctx: &Context, out: &mut Vec<Finding>) {
         let all = claim == Some(Claim::AllTestsPassed);
         let mut verdict = Verdict::Unknown;
         let mut reason = "No recorded Cargo test run.";
-        if start.is_none() {
+        // Tool hooks are evidence of an attempted command, not a complete
+        // result with a known exit status and matching repository snapshots.
+        let hook = events.iter().enumerate().rev().find(|(_, e)| {
+            matches!(
+                e.kind,
+                EventKind::Tool {
+                    cargo_test: true,
+                    ..
+                }
+            )
+        });
+        if let Some((index, event)) = hook
+            && start.is_none_or(|(i, ..)| index > i)
+        {
+            reason = "Cargo test observed through a hook. Exit status and freshness unverified.";
+            evidence.push(Evidence {
+                path: None,
+                detail: format!("Bash · cargo test · hook at {}", event.at),
+            });
+        } else if start.is_none() {
             evidence.push(Evidence {
                 path: None,
                 detail: format!("No test start in {} eligible session events", events.len()),
             });
-        }
-        if let Some((index, id, command, before)) = start {
+        } else if let Some((index, id, command, before)) = start {
             evidence.push(Evidence {
                 path: None,
                 detail: format!("{command} · started {}", events[index].at),
