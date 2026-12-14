@@ -1,7 +1,7 @@
 use std::fs;
 
 // Preserve how the user spelled the parent, including ~/ and ../.
-fn split(input: &str) -> (&str, &str) {
+pub(super) fn split(input: &str) -> (&str, &str) {
     if input == "~" {
         return ("~/", "");
     }

@@ -1,3 +1,4 @@
+mod completion;
 mod jobs;
 mod view;
 use crate::{
@@ -29,6 +30,8 @@ pub struct Welcome {
     row_height: u16,
     page: Page,
     input: String,
+    completion: completion::Completion,
+    pending_tab: bool,
     cursor: usize,
     root: PathBuf,
     initialized: bool,
@@ -86,12 +89,23 @@ impl Welcome {
 impl Welcome {
     fn insert(&mut self, text: &str) {
         let value: String = text.chars().filter(|c| !c.is_control()).collect();
+        self.pending_tab = false;
         self.input.insert_str(self.cursor, &value);
         self.cursor += value.len();
     }
 
+    fn complete(&mut self) {
+        let index = self.completion.selected.unwrap_or(0);
+        if let Some(name) = self.completion.matches.get(index) {
+            self.input = format!("{}{name}/", completion::split(&self.input).0);
+            self.cursor = self.input.len();
+            self.completion.selected = None;
+        }
+    }
+
     fn key(&mut self, key: KeyEvent) -> Option<Job> {
         use KeyCode::*;
+        self.pending_tab = false;
         self.error = None;
         let index = self.list.selected().unwrap_or_default();
         match self.page {
@@ -105,6 +119,7 @@ impl Welcome {
                 Char('a' | '+') => {
                     self.input.clear();
                     self.cursor = 0;
+                    self.completion = Default::default();
                     self.page = Page::Directory;
                 }
                 Char('s') => return Some(Job::Check(self.selected()?.to_str()?.into())),
@@ -112,6 +127,13 @@ impl Welcome {
                 _ => {}
             },
             Page::Directory => match key.code {
+                Tab if self.cursor == self.input.len() => {
+                    if self.completion.loading() {
+                        self.pending_tab = true
+                    } else {
+                        self.complete()
+                    }
+                }
                 Enter => return Some(Job::Check(self.input.clone())),
                 Esc => self.page = Page::Projects,
                 Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
@@ -225,6 +247,14 @@ impl Welcome {
                     return Ok(Some(project));
                 }
             }
+            if self.page == Page::Directory && self.cursor == self.input.len() {
+                self.completion.refresh(&self.input);
+                if self.pending_tab && !self.completion.loading() {
+                    self.pending_tab = false;
+                    self.complete();
+                    continue;
+                }
+            }
             let mut small = false;
             terminal.draw(|frame| {
                 small = super::theme::compact_warning(frame);
@@ -232,7 +262,12 @@ impl Welcome {
                     self.draw(frame)
                 }
             })?;
-            if self.busy.is_some() && !event::poll(std::time::Duration::from_millis(80))? {
+            if (self.busy.is_some()
+                || self.page == Page::Directory
+                    && self.cursor == self.input.len()
+                    && self.completion.loading())
+                && !event::poll(std::time::Duration::from_millis(30))?
+            {
                 continue;
             }
             let job = match event::read()? {
