@@ -14,6 +14,24 @@ use std::{
 };
 
 pub fn run(repo: Repo) -> Result<()> {
+    use event::{
+        DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
+    };
+    let mut terminal = ratatui::init();
+    let result = (|| {
+        crossterm::execute!(std::io::stdout(), EnableMouseCapture, EnableBracketedPaste)?;
+        dashboard(&mut terminal, repo)
+    })();
+    let _ = crossterm::execute!(
+        std::io::stdout(),
+        DisableBracketedPaste,
+        DisableMouseCapture
+    );
+    ratatui::restore();
+    result
+}
+
+fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo) -> Result<()> {
     let project = repo
         .root
         .file_name()
@@ -43,96 +61,84 @@ pub fn run(repo: Repo) -> Result<()> {
             }
         }
     });
-    let mut terminal = ratatui::init();
-    let result = (|| -> Result<()> {
-        crossterm::execute!(std::io::stdout(), event::EnableMouseCapture)?;
-        let mut app = App::default();
-        let mut dirty = true;
-        let mut next = Instant::now();
-        loop {
-            if live && Instant::now() >= next {
-                let _ = inspect_now.try_send(());
-                next = Instant::now() + Duration::from_secs(2);
-            }
-            if let Ok(data) = history.try_recv() {
-                browser.history = Some(data);
-                browser.move_by(0);
-                dirty = true;
-            }
-            if let Ok(update) = receive.try_recv() {
-                app.update(update);
-                dirty = true;
-            }
-            if dirty {
-                terminal.draw(|frame| {
-                    if live {
-                        render::draw(frame, &mut app)
-                    } else {
-                        browser.draw(frame, &project)
-                    }
-                })?;
-                dirty = false;
-            }
-            if event::poll(Duration::from_millis(100))? {
-                match event::read()? {
-                    Event::Key(key) if key.kind != KeyEventKind::Release => {
-                        if !live && let Some(view) = &mut browser.ledger {
-                            match key.code {
-                                KeyCode::Up | KeyCode::Char('k') => view.move_by(-1),
-                                KeyCode::Down | KeyCode::Char('j') => view.move_by(1),
-                                KeyCode::PageUp => {
-                                    view.scroll = view.scroll.saturating_sub(view.page)
-                                }
-                                KeyCode::PageDown => {
-                                    view.scroll = view.scroll.saturating_add(view.page)
-                                }
-                                KeyCode::Tab | KeyCode::Right => view.switch(view.tab + 1),
-                                KeyCode::BackTab | KeyCode::Left => view.switch(view.tab + 3),
-                                KeyCode::Char(n @ '1'..='4') => {
-                                    view.switch(n as usize - '1' as usize)
-                                }
-                                KeyCode::Esc => browser.ledger = None,
-                                _ => {}
-                            }
-                        } else if !live {
-                            match key.code {
-                                KeyCode::Up | KeyCode::Char('k') => browser.move_by(-1),
-                                KeyCode::Down | KeyCode::Char('j') => browser.move_by(1),
-                                KeyCode::Enter if browser.selection.selected().is_some() => {
-                                    browser.ledger = Some(Default::default())
-                                }
-                                KeyCode::Char('r') => {
-                                    let _ = reload.try_send(());
-                                }
-                                _ => {}
-                            }
-                        }
-                        if key.code == KeyCode::Char('l') {
-                            next = Instant::now();
-                            live = !live
-                        } else if live && key.code == KeyCode::Esc && !app.expanded {
-                            live = false
-                        } else if (live || matches!(key.code, KeyCode::Char('q' | 'c')))
-                            && app.key(key)
-                        {
-                            break;
-                        }
-                        dirty = true;
-                    }
-                    Event::Mouse(mouse) if !live => {
-                        browser.mouse(mouse);
-                        dirty = true;
-                    }
-                    Event::Resize(..) => dirty = true,
-                    _ => {}
+    let mut app = App::default();
+    let mut dirty = true;
+    let mut next = Instant::now();
+    loop {
+        if live && Instant::now() >= next {
+            let _ = inspect_now.try_send(());
+            next = Instant::now() + Duration::from_secs(2);
+        }
+        if let Ok(data) = history.try_recv() {
+            browser.history = Some(data);
+            browser.move_by(0);
+            dirty = true;
+        }
+        if let Ok(update) = receive.try_recv() {
+            app.update(update);
+            dirty = true;
+        }
+        if dirty {
+            terminal.draw(|frame| {
+                if live {
+                    render::draw(frame, &mut app)
+                } else {
+                    browser.draw(frame, &project)
                 }
+            })?;
+            dirty = false;
+        }
+        if event::poll(Duration::from_millis(100))? {
+            match event::read()? {
+                Event::Key(key) if key.kind != KeyEventKind::Release => {
+                    if !live && let Some(view) = &mut browser.ledger {
+                        match key.code {
+                            KeyCode::Up | KeyCode::Char('k') => view.move_by(-1),
+                            KeyCode::Down | KeyCode::Char('j') => view.move_by(1),
+                            KeyCode::PageUp => view.scroll = view.scroll.saturating_sub(view.page),
+                            KeyCode::PageDown => {
+                                view.scroll = view.scroll.saturating_add(view.page)
+                            }
+                            KeyCode::Tab | KeyCode::Right => view.switch(view.tab + 1),
+                            KeyCode::BackTab | KeyCode::Left => view.switch(view.tab + 3),
+                            KeyCode::Char(n @ '1'..='4') => view.switch(n as usize - '1' as usize),
+                            KeyCode::Esc => browser.ledger = None,
+                            _ => {}
+                        }
+                    } else if !live {
+                        match key.code {
+                            KeyCode::Up | KeyCode::Char('k') => browser.move_by(-1),
+                            KeyCode::Down | KeyCode::Char('j') => browser.move_by(1),
+                            KeyCode::Enter if browser.selection.selected().is_some() => {
+                                browser.ledger = Some(Default::default())
+                            }
+                            KeyCode::Char('r') => {
+                                let _ = reload.try_send(());
+                            }
+                            _ => {}
+                        }
+                    }
+                    if key.code == KeyCode::Char('l') {
+                        next = Instant::now();
+                        live = !live
+                    } else if live && key.code == KeyCode::Esc && !app.expanded {
+                        live = false
+                    } else if (live || matches!(key.code, KeyCode::Char('q' | 'c'))) && app.key(key)
+                    {
+                        break;
+                    }
+                    dirty = true;
+                }
+                Event::Mouse(mouse) if !live => {
+                    browser.mouse(mouse);
+                    dirty = true;
+                }
+                Event::Resize(..) => dirty = true,
+                _ => {}
             }
         }
-        Ok(())
-    })();
-    let _ = crossterm::execute!(std::io::stdout(), event::DisableMouseCapture);
-    ratatui::restore();
-    result
+    }
+    Ok(())
 }
 
 #[cfg(test)]
