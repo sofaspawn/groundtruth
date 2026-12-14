@@ -142,7 +142,7 @@ impl Welcome {
         let text = if self.page == Page::Remove {
             format!(
                 "Remove {} from the saved list?\n\nFiles, sessions and hooks will stay in place.",
-                self.selected().unwrap().display()
+                path_label(self.selected().unwrap(), area.width.saturating_sub(2))
             )
         } else {
             let files = match super::CHOICES[self.choice] {
@@ -151,8 +151,8 @@ impl Welcome {
                 _ => ".codex/hooks.json and .claude/settings.local.json",
             };
             format!(
-                "Install Groundtruth hooks in {}?\n\nUpdate {files} to record agent events and repository snapshots locally.",
-                self.root.display()
+                "Install local monitoring hooks?\n{}\n\nUpdate {files}",
+                path_label(&self.root, area.width)
             )
         };
         frame.render_widget(Paragraph::new(text).wrap(Wrap { trim: false }), area);
@@ -162,9 +162,13 @@ impl Welcome {
 impl Welcome {
     fn hints(&self, small: bool) -> Line<'static> {
         match self.page {
-            Page::Projects if small => {
-                keys(&[("↵", "Open"), ("a", "Add"), ("d", "Remove"), ("q", "Quit")])
-            }
+            Page::Projects if small => keys(&[
+                ("↵", "Open"),
+                ("a", "Add"),
+                ("s", "Setup"),
+                ("d", "Remove"),
+                ("q", "Quit"),
+            ]),
             Page::Projects => keys(&[
                 ("j/k", "Move"),
                 ("Enter", "Open"),
@@ -173,6 +177,7 @@ impl Welcome {
                 ("d", "Remove"),
                 ("q", "Quit"),
             ]),
+            Page::Directory if small => keys(&[("↵", "Next"), ("Esc", "Back")]),
             Page::Directory => keys(&[("Enter", "Next"), ("Ctrl+U", "Clear"), ("Esc", "Back")]),
             Page::Setup => keys(&[("j/k", "Move"), ("Enter", "Select"), ("Esc", "Back")]),
             Page::Permission => keys(&[("y", "Install"), ("n", "Cancel")]),
@@ -198,7 +203,9 @@ impl Welcome {
         let w = screen.width.saturating_sub(4).min(86);
         let h = screen.height.saturating_sub(2).min(32);
         let area = Rect::new((screen.width - w) / 2, (screen.height - h) / 2, w, h);
-        let banner = if w >= 67 && h >= 20 {
+        let banner = if self.page != Page::Projects && h < 18 {
+            1
+        } else if w >= 67 && h >= 20 {
             8
         } else if w < 67 {
             3
