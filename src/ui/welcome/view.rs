@@ -106,12 +106,35 @@ impl Welcome {
         if !inner.is_empty() && self.busy.is_none() {
             frame.set_cursor_position((inner.x + (width - offset) as u16, inner.y));
         }
-        frame.render_widget(
-            Paragraph::new("Enter a path or paste one. Relative paths and ~/ are supported.")
-                .fg(MUTED)
-                .wrap(Wrap { trim: true }),
-            hint,
-        );
+        let matches = &self.completion.matches;
+        let message = if self.cursor != self.input.len() {
+            "Move to the end for suggestions"
+        } else if self.completion.loading() {
+            "Finding directories…"
+        } else if matches.is_empty() {
+            "No matching directories"
+        } else {
+            let index = self.completion.selected.unwrap_or(0);
+            let start = (index + 1).saturating_sub(hint.height as usize);
+            let rows = matches
+                .iter()
+                .enumerate()
+                .skip(start)
+                .take(hint.height.into())
+                .map(|(i, name)| {
+                    let line = Line::from(format!("  {name}/"));
+                    if Some(i) == self.completion.selected {
+                        line.fg(MINT).bg(FOCUS).bold()
+                    } else if i == index {
+                        line.fg(MINT)
+                    } else {
+                        line.fg(MUTED)
+                    }
+                });
+            frame.render_widget(List::new(rows), hint);
+            return;
+        };
+        frame.render_widget(Line::from(message).fg(MUTED), hint);
     }
 }
 
@@ -182,8 +205,19 @@ impl Welcome {
                 ("d", "Remove"),
                 ("q", "Quit"),
             ]),
-            Page::Directory if small => keys(&[("↵", "Next"), ("Esc", "Back")]),
-            Page::Directory => keys(&[("Enter", "Next"), ("Ctrl+U", "Clear"), ("Esc", "Back")]),
+            Page::Directory if small => keys(&[
+                ("↑↓", "Pick"),
+                ("Tab", "Fill"),
+                ("↵", "Next"),
+                ("Esc", "Back"),
+            ]),
+            Page::Directory => keys(&[
+                ("↑↓", "Pick"),
+                ("Tab", "Complete"),
+                ("Enter", "Next"),
+                ("Ctrl+U", "Clear"),
+                ("Esc", "Back"),
+            ]),
             Page::Setup => keys(&[("j/k", "Move"), ("Enter", "Select"), ("Esc", "Back")]),
             Page::Permission => keys(&[("y", "Install"), ("n", "Cancel")]),
             Page::Remove => keys(&[("y", "Remove"), ("n", "Cancel")]),
