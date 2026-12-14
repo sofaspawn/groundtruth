@@ -239,7 +239,12 @@ fn tests(ctx: &Context, out: &mut Vec<Finding>) {
     let mut claims: Vec<_> = ctx
         .claims
         .iter()
-        .filter(|c| matches!(c, Claim::TestsPassed | Claim::AllTestsPassed))
+        .filter(|c| {
+            matches!(
+                c,
+                Claim::TestsPassed | Claim::AllTestsPassed | Claim::PassCount(_)
+            )
+        })
         .cloned()
         .map(Some)
         .collect();
@@ -348,6 +353,16 @@ fn tests(ctx: &Context, out: &mut Vec<Finding>) {
                     "Working tree changed during the run."
                 } else if after != &current {
                     "Stale result. Working tree changed after testing."
+                } else if let Some(Claim::PassCount(expected)) = claim {
+                    if code.is_none() || passed + failed == 0 {
+                        "No complete test counts."
+                    } else if passed == expected {
+                        verdict = Verdict::Verified;
+                        "Pass count matches the recorded run."
+                    } else {
+                        verdict = Verdict::Contradicted;
+                        "Recorded pass count differs from the claim."
+                    }
                 } else if failed > 0 && code.is_some_and(|v| v != 0) {
                     verdict = Verdict::Contradicted;
                     "Test harness reported failures."
@@ -362,15 +377,16 @@ fn tests(ctx: &Context, out: &mut Vec<Finding>) {
             }
         }
         let title = match claim {
-            Some(Claim::AllTestsPassed) => "All tests passed",
-            None if later_run => "Latest test run",
-            _ => "Recorded tests passed",
+            Some(Claim::PassCount(n)) => format!("{n} tests passed"),
+            Some(Claim::AllTestsPassed) => "All tests passed".into(),
+            None if later_run => "Latest test run".into(),
+            _ => "Recorded tests passed".into(),
         };
         out.push(Finding {
             category: "Tests".into(),
             claim,
             verdict,
-            title: title.into(),
+            title,
             explanation: reason.into(),
             evidence,
             limitation: "Latest eligible Cargo run and standard libtest output only. Filters, ignored tests, environment and transient edits can limit coverage.".into(),

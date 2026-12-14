@@ -84,7 +84,13 @@ pub fn evaluate(repo: &Repo, r: &mut Receipt) {
                 f.explanation = "The agent explicitly disclosed this gap.".into();
             }
             r.findings.push(f);
-        } else if count_claim(&lower).is_some() {
+        } else if let Some(n) = crate::claims::count_claim(&lower) {
+            if r.findings
+                .iter()
+                .any(|f| f.claim == Some(Claim::PassCount(n)))
+            {
+                continue;
+            }
             let mut f = statement(i + 1, text, plain);
             check_tests(r, "tests", &lower, &mut f);
             r.findings.push(f);
@@ -102,6 +108,14 @@ pub fn evaluate(repo: &Repo, r: &mut Receipt) {
                         "passed",
                         &mut f,
                     )
+                }
+                if claim == Claim::AllTestsPassed {
+                    check_tests(r, "tests", "passed", &mut f);
+                    if f.verdict != Verdict::Contradicted {
+                        f.verdict = Verdict::Unknown;
+                        f.explanation =
+                            "Recorded runs cannot establish that every test passed.".into();
+                    }
                 }
                 f.claim = Some(claim);
                 r.findings.push(f);
@@ -237,17 +251,8 @@ fn artifact(repo: &Repo, r: &Receipt, n: usize, line: &str) -> Option<Finding> {
     Some(f)
 }
 
-fn count_claim(text: &str) -> Option<usize> {
-    let mut words = text.split_whitespace();
-    let n = words.next()?.parse().ok()?;
-    match (words.next()?, words.next(), words.next()) {
-        ("passed", None, None) | ("tests", Some("passed"), None) => Some(n),
-        _ => None,
-    }
-}
-
 fn check_tests(r: &Receipt, label: &str, result: &str, f: &mut Finding) {
-    let expected = count_claim(result);
+    let expected = crate::claims::count_claim(result);
     if expected.is_none() && result != "passed" && result != "pass" {
         return;
     }

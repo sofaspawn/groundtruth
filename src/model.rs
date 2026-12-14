@@ -60,6 +60,7 @@ pub enum Claim {
     DependenciesChanged(bool),
     TestsPassed,
     AllTestsPassed,
+    PassCount(usize),
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Clone, Copy)]

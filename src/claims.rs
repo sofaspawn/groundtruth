@@ -15,6 +15,7 @@ pub fn extract(summary: &str) -> Vec<Claim> {
             "all tests pass" | "all tests passed" => Claim::AllTestsPassed,
             "dependencies changed" | "changed dependencies" => Claim::DependenciesChanged(true),
             "no dependency changes" | "dependencies unchanged" => Claim::DependenciesChanged(false),
+            s if count_claim(s).is_some() => Claim::PassCount(count_claim(s).unwrap()),
             _ => {
                 let Some((verb, path)) = line.split_once(' ') else {
                     continue;
@@ -41,4 +42,13 @@ pub fn extract(summary: &str) -> Vec<Claim> {
         }
     }
     claims
+}
+
+pub fn count_claim(text: &str) -> Option<usize> {
+    let mut words = text.split_whitespace();
+    let n = words.next()?.parse().ok()?;
+    match (words.next()?, words.next(), words.next()) {
+        ("passed", None, None) | ("tests", Some("passed"), None) => Some(n),
+        _ => None,
+    }
 }
