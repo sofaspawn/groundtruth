@@ -142,10 +142,26 @@ impl Browser {
         match event.kind {
             ScrollDown | ScrollUp => {
                 let step = if event.kind == ScrollDown { 1 } else { -1 };
-                if let Some(scroll) = &mut self.ledger {
-                    scroll.move_by(step as isize)
+                if let Some(view) = &mut self.ledger {
+                    if view.rows.contains(Position::new(event.column, event.row)) {
+                        view.move_by(step as isize)
+                    } else {
+                        view.scroll = view.scroll.saturating_add_signed(step * 3)
+                    }
                 } else {
                     self.move_by(step as isize)
+                }
+            }
+            Down(MouseButton::Left) if self.ledger.is_some() => {
+                let view = self.ledger.as_mut().unwrap();
+                let point = Position::new(event.column, event.row);
+                if let Some(tab) = view.tabs.iter().position(|area| area.contains(point)) {
+                    view.switch(tab);
+                } else if view.rows.contains(point) {
+                    let index = view.list.offset() + usize::from(event.row - view.rows.y);
+                    if index < view.count {
+                        view.select(index)
+                    }
                 }
             }
             Down(MouseButton::Left)
@@ -210,6 +226,11 @@ fn click_opens_the_second_prompt_and_returns_to_it() {
         .collect();
     assert!(content.contains("second"));
     assert!(!content.contains("Delivered second"));
+    let tests = browser.ledger.as_ref().unwrap().tabs[2];
+    event.column = tests.x;
+    event.row = tests.y;
+    browser.mouse(event);
+    assert_eq!(browser.ledger.as_ref().unwrap().tab, 2);
     event.kind = MouseEventKind::Down(MouseButton::Right);
     browser.mouse(event);
     assert!(browser.ledger.is_none());
