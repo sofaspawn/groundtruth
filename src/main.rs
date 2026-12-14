@@ -71,22 +71,19 @@ fn main() -> Result<ExitCode> {
                 }
                 None => "manual",
             };
-            match choice {
-                "codex" | "claude" | "both" => {
-                    if choice != "claude" {
-                        hooks::install(&repo, Agent::Codex)?;
-                        println!(
-                            "Codex hooks installed. Review and trust them with /hooks in a trusted project."
-                        );
-                    }
-                    if choice != "codex" {
-                        hooks::install(&repo, Agent::Claude)?;
-                        println!("Claude Code hooks installed. Review them with /hooks.");
-                    }
-                    println!("Keep groundtruth on the agent's PATH and start a fresh session.");
-                }
-                "" | "manual" => {}
+            use projects::Setup;
+            let setup = match choice {
+                "codex" => Setup::Codex,
+                "claude" => Setup::Claude,
+                "both" => Setup::Both,
+                "" | "manual" => Setup::Manual,
                 _ => bail!("Expected codex, claude, both or manual"),
+            };
+            setup.apply(&repo)?;
+            if setup != Setup::Manual {
+                println!(
+                    "Review project hooks with /hooks. Keep groundtruth on PATH and start a fresh agent session."
+                );
             }
             repo.start(None)?;
             projects::Projects::register(&repo.root)?;

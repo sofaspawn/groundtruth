@@ -118,3 +118,24 @@ impl Projects {
         Self::edit(&directory()?, |list| list.roots.retain(|p| p != root))
     }
 }
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Setup {
+    Manual,
+    Codex,
+    Claude,
+    Both,
+}
+
+impl Setup {
+    pub fn apply(self, repo: &crate::repo::Repo) -> Result<()> {
+        use crate::hooks::{self, Agent};
+        if matches!(self, Self::Codex | Self::Both) {
+            hooks::install(repo, Agent::Codex).context("Installing Codex hooks")?;
+        }
+        if matches!(self, Self::Claude | Self::Both) {
+            hooks::install(repo, Agent::Claude).context("Installing Claude Code hooks")?;
+        }
+        Ok(())
+    }
+}
