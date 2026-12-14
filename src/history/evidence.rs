@@ -48,6 +48,11 @@ impl Receipt {
     pub fn command(&mut self, cmd: &str, output: &str, exit: Option<i64>) {
         self.commands += 1;
         if exit == Some(0)
+            && let Some(sha) = logged_head(cmd, output)
+        {
+            self.revisions.push((self.commands, sha))
+        }
+        if exit == Some(0)
             && let Some(check) = workflow(cmd, output, self.commands)
         {
             self.workflows.push(check)
@@ -233,4 +238,31 @@ fn workflow_success_can_include_a_skipped_job() {
     .unwrap();
     assert_eq!(f.skipped, ["device"]);
     assert_eq!(f.id, "42");
+}
+
+// Only accept the first result of an unqualified oneline log. Never pass
+// arbitrary transcript strings to Git, including revision expressions.
+fn logged_head(cmd: &str, output: &str) -> Option<String> {
+    let mut parts = cmd.split([';', '\n']).map(str::trim);
+    let log = parts.find(|s| s.starts_with("git log "))?;
+    let args = log.split_whitespace().skip(2);
+    if !log.contains("--oneline")
+        || !args.into_iter().all(|s| {
+            matches!(s, "--decorate" | "--oneline")
+                || s.strip_prefix('-')
+                    .is_some_and(|n| n.parse::<usize>().is_ok())
+        })
+    {
+        return None;
+    }
+    let line = if cmd.trim_start().starts_with(log) {
+        output.lines().next()?
+    } else {
+        let mut lines = output.lines();
+        lines.find(|l| l.starts_with("## "))?;
+        lines.next()?
+    };
+    let (sha, _) = line.split_once(' ')?;
+    ((7..=64).contains(&sha.len()) && sha.bytes().all(|c| c.is_ascii_hexdigit()))
+        .then(|| sha.to_owned())
 }

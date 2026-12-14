@@ -24,6 +24,7 @@ pub struct Receipt {
     pub tests: Vec<String>,
     pub runs: Vec<evidence::Run>,
     pub workflows: Vec<evidence::Workflow>,
+    pub revisions: Vec<(usize, String)>,
     pub passed: Vec<String>,
     pub not_run: Vec<String>,
     pub failed: Vec<String>,
