@@ -1,4 +1,5 @@
 mod claims;
+mod history;
 mod hooks;
 use hooks::Agent;
 mod model;
@@ -16,7 +17,8 @@ use std::{
     process::ExitCode,
 };
 
-const HELP: &str = "groundtruth                 Open live dashboard
+const HELP: &str = "groundtruth                 Browse prompts and receipts
+groundtruth history --json  Print local prompt history and evidence
 groundtruth init [--codex | --claude | --both | --manual]
     Start a new baseline. Agent flags authorize project hook installation.
 groundtruth run -- cargo test [args...]
@@ -43,6 +45,9 @@ fn main() -> Result<ExitCode> {
     let repo = Repo::open(Path::new("."))?;
     match words.as_slice() {
         [] => ui::run(repo)?,
+        ["history", "--json"] => {
+            println!("{}", serde_json::to_string_pretty(&history::load(&repo))?)
+        }
         ["init"] | ["init", "--codex" | "--claude" | "--both" | "--manual"] => {
             let mut answer = String::new();
             let choice = match words.get(1) {

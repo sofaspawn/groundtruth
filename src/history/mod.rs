@@ -1,0 +1,124 @@
+//! Read-only adapters. Never execute commands or store raw transcripts.
+mod claude;
+mod codex;
+mod evidence;
+
+use crate::repo::Repo;
+use serde::Serialize;
+use serde_json::Value;
+use std::{
+    env, fs,
+    io::{BufRead, BufReader},
+    path::{Path, PathBuf},
+};
+
+#[derive(Default, Debug, Serialize)]
+pub struct Receipt {
+    pub provider: &'static str,
+    pub at: String,
+    pub prompt: String,
+    pub updates: Vec<String>,
+    pub reply: String,
+    pub commands: usize,
+    pub failures: usize,
+    pub tests: Vec<String>,
+    pub changes: Vec<String>,
+    pub incomplete: bool,
+    pub session: String,
+    pub turn: String,
+}
+
+#[derive(Default, Serialize)]
+pub struct History {
+    pub receipts: Vec<Receipt>,
+    pub unreadable: usize,
+}
+
+fn clean(text: &str) -> String {
+    text.chars()
+        .filter(|c| !c.is_control() || *c == '\n')
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
+fn content(value: &Value) -> String {
+    if let Some(text) = value.as_str() {
+        return clean(text);
+    }
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|part| part["text"].as_str())
+        .map(clean)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn lines(path: &Path) -> std::io::Result<impl Iterator<Item = Option<Value>>> {
+    Ok(BufReader::new(fs::File::open(path)?)
+        .lines()
+        .map_while(Result::ok)
+        .map(|s| serde_json::from_str(&s).ok()))
+}
+
+fn visit(
+    dir: &Path,
+    depth: usize,
+    history: &mut History,
+    read: &impl Fn(&Path) -> std::io::Result<Vec<Receipt>>,
+) {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) => {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                history.unreadable += 1
+            }
+            return;
+        }
+    };
+    for entry in entries.flatten() {
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        let path = entry.path();
+        if kind.is_dir() && depth > 0 {
+            visit(&path, depth - 1, history, read)
+        } else if kind.is_file() && path.extension().is_some_and(|s| s == "jsonl") {
+            match read(&path) {
+                Ok(items) => history.receipts.extend(items),
+                Err(_) => history.unreadable += 1,
+            }
+        }
+    }
+}
+
+fn home(var: &str, default: &str) -> Option<PathBuf> {
+    env::var_os(var)
+        .map(PathBuf::from)
+        .or_else(|| env::var_os("HOME").map(|s| PathBuf::from(s).join(default)))
+}
+
+pub fn load(repo: &Repo) -> History {
+    let mut history = History::default();
+    if let Some(home) = home("CODEX_HOME", ".codex") {
+        for dir in ["sessions", "archived_sessions"] {
+            visit(&home.join(dir), 3, &mut history, &|path| {
+                codex::read(path, &repo.root)
+            });
+        }
+    }
+    if let Some(home) = home("CLAUDE_CONFIG_DIR", ".claude") {
+        visit(&home.join("projects"), 1, &mut history, &|path| {
+            claude::read(path, &repo.root)
+        });
+    }
+    history.receipts.sort_by(|a, b| b.at.cmp(&a.at));
+    history
+}
+
+fn belongs(cwd: &Value, root: &Path) -> bool {
+    cwd.as_str()
+        .is_some_and(|path| Path::new(path).starts_with(root))
+}
