@@ -1,3 +1,4 @@
+use super::theme::*;
 use ratatui::{
     prelude::*,
     widgets::{Paragraph, Wrap},
@@ -13,8 +14,8 @@ pub fn draw(frame: &mut Frame, project: &str, installed: bool) -> Rect {
     .areas(frame.area());
     frame.render_widget(
         Paragraph::new(vec![
-            Line::from(vec!["  ▛▀▀▀▜   ".cyan(), "GROUNDTRUTH".bold().white()]),
-            Line::from(vec!["  ▌ ✓ ▐   ".cyan(), project.cyan().bold()]),
+            Line::from(vec![brand(), "  /  ".fg(MUTED), project.white().bold()]),
+            Line::default(),
             if installed {
                 Line::from("  Hooks saved · Review /hooks and start a new agent session.").yellow()
             } else {
@@ -31,8 +32,23 @@ pub fn draw(frame: &mut Frame, project: &str, installed: bool) -> Rect {
         banner,
     );
     frame.render_widget(
-        Paragraph::new(" Esc Projects   j/k Move   Enter Ledger   r Refresh   l Live   q Quit")
-            .cyan(),
+        if footer.width < 68 {
+            keys(&[
+                ("Esc", "Projects"),
+                ("↵", "Open"),
+                ("l", "Live"),
+                ("q", "Quit"),
+            ])
+        } else {
+            keys(&[
+                ("Esc", "Projects"),
+                ("j/k", "Move"),
+                ("Enter", "Ledger"),
+                ("r", "Refresh"),
+                ("l", "Live"),
+                ("q", "Quit"),
+            ])
+        },
         footer,
     );
     body
@@ -91,8 +107,9 @@ impl Browser {
             history.receipts.len()
         );
         let block = Block::bordered()
-            .title(title)
-            .border_style(Style::new().dark_gray());
+            .title(title.fg(MINT).bold())
+            .border_type(ratatui::widgets::BorderType::Rounded)
+            .border_style(Style::new().fg(EDGE));
         self.rows = block.inner(area);
         let items = history.receipts.iter().map(|r| {
             let when = r.at.chars().take(16).collect::<String>().replace('T', " ");
@@ -129,7 +146,7 @@ impl Browser {
             List::new(items)
                 .block(block)
                 .highlight_symbol(" › ")
-                .highlight_style(Style::new().bg(Color::Rgb(28, 52, 67))),
+                .highlight_style(Style::new().bg(FOCUS)),
             area,
             &mut self.selection,
         );
