@@ -19,7 +19,7 @@ pub enum Update {
     Dashboard(Repo, Option<Projects>, bool),
 }
 
-fn directory(input: String) -> Result<PathBuf> {
+pub(super) fn directory(input: String) -> Result<PathBuf> {
     let path = match input.as_str() {
         "" => env::current_dir()?,
         "~" => env::var_os("HOME").context("HOME is unset")?.into(),
