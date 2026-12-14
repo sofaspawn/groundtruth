@@ -130,11 +130,34 @@ fn files(ctx: &Context, out: &mut Vec<Finding>) {
 
 fn dependencies(ctx: &Context, out: &mut Vec<Finding>) {
     let mut evidence = vec![];
-    let mut uncertain = false;
+    let mut uncertain = !ctx
+        .current
+        .keys()
+        .chain(ctx.session.baseline.keys())
+        .any(|path| is_manifest(path));
     let mut changed = false;
     let empty = Default::default();
     for &path in &ctx.changed {
         if !is_manifest(path) {
+            if matches!(
+                path.rsplit('/').next(),
+                Some(
+                    "Cargo.lock"
+                        | "package-lock.json"
+                        | "pnpm-lock.yaml"
+                        | "yarn.lock"
+                        | "requirements.txt"
+                        | "pyproject.toml"
+                        | "go.mod"
+                        | "go.sum"
+                )
+            ) {
+                uncertain = true;
+                evidence.push(Evidence {
+                    path: Some(path.clone()),
+                    detail: "Changed dependency file outside supported tables".into(),
+                });
+            }
             continue;
         }
         let tables = [&ctx.session.baseline, ctx.current].map(|tree| match tree.get(path) {
@@ -192,26 +215,20 @@ fn dependencies(ctx: &Context, out: &mut Vec<Finding>) {
         } else {
             Verdict::Contradicted
         };
-        out.push(Finding{category:"Dependencies",title:if expected{"Dependency changes"}else{"Dependencies unchanged"}.into(),claim,verdict,
-            explanation:"Compared declared dependencies with the session baseline.".into(),evidence:evidence.clone(),
-            limitation:"Standard Cargo and package.json dependency tables only. Excludes lockfiles, patches and resolved versions."});
+        out.push(Finding {
+            category: "Dependencies",
+            title: if expected { "Dependency changes" } else { "Dependencies unchanged" }.into(),
+            claim,
+            verdict,
+            explanation: "Compared declared dependencies with the session baseline.".into(),
+            evidence: evidence.clone(),
+            limitation:"Standard Cargo and package.json dependency tables only. Excludes lockfiles, patches and resolved versions.",
+        });
     }
 }
 
 fn tests(ctx: &Context, out: &mut Vec<Finding>) {
     let events = &ctx.session.events;
-    let start = events
-        .iter()
-        .enumerate()
-        .rev()
-        .find_map(|(index, e)| match &e.kind {
-            EventKind::TestStarted {
-                id,
-                command,
-                before,
-            } => Some((index, id, command, before)),
-            _ => None,
-        });
     let mut claims: Vec<_> = ctx
         .claims
         .iter()
@@ -219,14 +236,48 @@ fn tests(ctx: &Context, out: &mut Vec<Finding>) {
         .cloned()
         .map(Some)
         .collect();
-    if claims.is_empty() {
-        claims.push(None)
+    // A later run can update live status, but cannot prove an earlier statement.
+    let cutoff = events
+        .iter()
+        .rposition(|e| matches!(e.kind, EventKind::Summary(_)))
+        .unwrap_or(events.len());
+    let later_run = events[cutoff..].iter().any(|e| {
+        matches!(
+            e.kind,
+            EventKind::TestStarted { .. } | EventKind::TestFinished { .. }
+        )
+    });
+    if claims.is_empty() || later_run {
+        claims.push(None);
     }
     for claim in claims {
+        let events = if claim.is_some() {
+            &events[..cutoff]
+        } else {
+            events.as_slice()
+        };
+        let start = events
+            .iter()
+            .enumerate()
+            .rev()
+            .find_map(|(index, e)| match &e.kind {
+                EventKind::TestStarted {
+                    id,
+                    command,
+                    before,
+                } => Some((index, id, command, before)),
+                _ => None,
+            });
         let mut evidence = vec![];
         let all = claim == Some(Claim::AllTestsPassed);
         let mut verdict = Verdict::Unknown;
         let mut reason = "No recorded Cargo test run.";
+        if start.is_none() {
+            evidence.push(Evidence {
+                path: None,
+                detail: format!("No test start in {} eligible session events", events.len()),
+            });
+        }
         if let Some((index, id, command, before)) = start {
             evidence.push(Evidence {
                 path: None,
@@ -246,7 +297,11 @@ fn tests(ctx: &Context, out: &mut Vec<Finding>) {
                 })
             {
                 let current = fingerprint(ctx.current);
-                evidence.push(Evidence{path:None,detail:format!("Exit {code:?} · {passed} passed · {failed} failed\nBefore {before}\nAfter  {after}\nNow    {current}")});
+                let exit = code.map_or_else(|| "unavailable".into(), |v| v.to_string());
+                evidence.push(Evidence {
+                    path: None,
+                    detail: format!("Exit {exit} · {passed} passed · {failed} failed\nBefore {before}\nAfter  {after}\nNow    {current}"),
+                });
                 reason = if before != after {
                     "Working tree changed during the run."
                 } else if after != &current {
@@ -264,7 +319,19 @@ fn tests(ctx: &Context, out: &mut Vec<Finding>) {
                 };
             }
         }
-        out.push(Finding{category:"Tests",claim,verdict,title:if all{"All tests passed"}else{"Recorded tests passed"}.into(),
-            explanation:reason.into(),evidence,limitation:"Latest recorded Cargo run and standard libtest output only. Filters, ignored tests, environment and transient edits can limit coverage."});
+        let title = match claim {
+            Some(Claim::AllTestsPassed) => "All tests passed",
+            None if later_run => "Latest test run",
+            _ => "Recorded tests passed",
+        };
+        out.push(Finding {
+            category: "Tests",
+            claim,
+            verdict,
+            title: title.into(),
+            explanation: reason.into(),
+            evidence,
+            limitation: "Latest eligible Cargo run and standard libtest output only. Filters, ignored tests, environment and transient edits can limit coverage.",
+        });
     }
 }

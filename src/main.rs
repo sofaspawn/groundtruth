@@ -23,7 +23,12 @@ groundtruth audit --last [--json]";
 
 fn inspect(repo: &Repo) -> Result<Report> {
     let session = repo.latest()?;
-    Ok(rules::audit(session, &repo.snapshot()?))
+    let snapshot = repo.snapshot()?;
+    let latest = repo.latest()?;
+    if session.id != latest.id || session.events.len() != latest.events.len() {
+        bail!("Session updated during inspection. Retrying on next refresh.");
+    }
+    Ok(rules::audit(session, &snapshot))
 }
 
 fn main() -> Result<ExitCode> {

@@ -125,7 +125,14 @@ fn real_cargo_runs_and_freshness() {
     );
     p.write("lib.rs", "#[test] fn works(){}");
     p.ok(&["init"]);
+    p.ok(&["summary", "Tests passed"]);
     p.ok(&["run", "--", "cargo", "test", "works"]);
+    let later = p.audit();
+    assert_eq!(
+        finding(&later, "Recorded tests passed")["verdict"],
+        "Unknown"
+    );
+    assert_eq!(finding(&later, "Latest test run")["verdict"], "Verified");
     p.ok(&["summary", "Tests passed\nAll tests passed"]);
     let report = p.audit();
     assert_eq!(
