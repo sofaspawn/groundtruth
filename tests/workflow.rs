@@ -290,3 +290,28 @@ fn constant_assertion_is_a_risk_even_when_counts_match() {
     assert_eq!(risk["verdict"], "Unknown");
     assert!(risk["evidence"].to_string().contains("Constant assertions"));
 }
+
+#[test]
+fn check_file_operations_against_their_direction() {
+    let p = Project::new();
+    p.write("existing.rs", "original");
+    p.write("old.rs", "old");
+    p.ok(&["init"]);
+    p.write("existing.rs", "changed");
+    p.write("new.rs", "new");
+    fs::remove_file(p.0.path().join("old.rs")).unwrap();
+    p.ok(&[
+        "summary",
+        "Added existing.rs\nDeleted old.rs\nCreated new.rs",
+    ]);
+    let report = p.audit();
+    assert_eq!(
+        finding(&report, "Added existing.rs")["verdict"],
+        "Contradicted"
+    );
+    assert_eq!(
+        finding(&report, "Deleted old.rs")["claim"]["Deleted"],
+        "old.rs"
+    );
+    assert_eq!(finding(&report, "Added new.rs")["claim"]["Added"], "new.rs");
+}

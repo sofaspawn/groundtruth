@@ -57,6 +57,8 @@ pub enum EventKind {
 pub enum Claim {
     Statement(String),
     Modified(String),
+    Added(String),
+    Deleted(String),
     DependenciesChanged(bool),
     TestsPassed,
     AllTestsPassed,

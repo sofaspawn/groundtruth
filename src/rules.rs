@@ -64,17 +64,51 @@ pub fn audit(session: Session, current: &Snapshot) -> Report {
 const FILE_LIMIT: &str = "Net working-tree changes only. Cannot identify the author, reverted edits, ignored files or submodule contents.";
 fn files(ctx: &Context, out: &mut Vec<Finding>) {
     for claim in ctx.claims {
-        let Claim::Modified(path) = claim else {
-            continue;
+        let (action, path) = match claim {
+            Claim::Modified(path) => ("Modified", path),
+            Claim::Added(path) => ("Added", path),
+            Claim::Deleted(path) => ("Deleted", path),
+            _ => continue,
         };
         if ctx.changed.contains(path) {
+            let incompatible = match claim {
+                Claim::Added(_) => ctx.session.baseline.contains_key(path),
+                Claim::Deleted(_) => ctx.current.contains_key(path),
+                _ => false,
+            };
+            if incompatible {
+                out.push(Finding {
+                    category: "Files".into(),
+                    claim: Some(claim.clone()),
+                    verdict: Verdict::Contradicted,
+                    title: format!("{action} {path}"),
+                    explanation: if action == "Added" {
+                        "The path already existed."
+                    } else {
+                        "The path still exists."
+                    }
+                    .into(),
+                    evidence: vec![Evidence {
+                        path: Some(path.clone()),
+                        detail: format!(
+                            "Before {} · after {}",
+                            ctx.session
+                                .baseline
+                                .get(path)
+                                .map_or("absent", |s| &s.digest),
+                            ctx.current.get(path).map_or("absent", |s| &s.digest)
+                        ),
+                    }],
+                    limitation: FILE_LIMIT.into(),
+                });
+            }
             continue;
         }
         let known = ctx.current.contains_key(path);
         out.push(Finding {
             category: "Files".into(),
             claim: Some(claim.clone()),
-            title: format!("Modified {path}"),
+            title: format!("{action} {path}"),
             verdict: if known {
                 Verdict::Contradicted
             } else {
@@ -109,7 +143,12 @@ fn files(ctx: &Context, out: &mut Vec<Finding>) {
         let claim = ctx
             .claims
             .iter()
-            .find(|c| **c == Claim::Modified(path.clone()))
+            .find(|c| match c {
+                Claim::Modified(p) => p == path,
+                Claim::Added(p) => p == path && before.is_none(),
+                Claim::Deleted(p) => p == path && after.is_none(),
+                _ => false,
+            })
             .cloned();
         let explanation = if claim.is_some() {
             "Net change confirmed against session baseline."

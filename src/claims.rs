@@ -15,17 +15,18 @@ pub fn extract(summary: &str) -> Vec<Claim> {
             "all tests pass" | "all tests passed" => Claim::AllTestsPassed,
             "dependencies changed" | "changed dependencies" => Claim::DependenciesChanged(true),
             "no dependency changes" | "dependencies unchanged" => Claim::DependenciesChanged(false),
-            s if count_claim(s).is_some() => Claim::PassCount(count_claim(s).unwrap()),
+
             _ => {
+                if let Some(n) = count_claim(&lower) {
+                    let claim = Claim::PassCount(n);
+                    if !claims.contains(&claim) {
+                        claims.push(claim)
+                    }
+                    continue;
+                }
                 let Some((verb, path)) = line.split_once(' ') else {
                     continue;
                 };
-                if !matches!(
-                    verb.to_ascii_lowercase().as_str(),
-                    "modified" | "updated" | "edited"
-                ) {
-                    continue;
-                }
                 let path = path.trim_matches('`').trim_start_matches("./");
                 if path.is_empty()
                     || path.contains(char::is_whitespace)
@@ -34,7 +35,14 @@ pub fn extract(summary: &str) -> Vec<Claim> {
                 {
                     continue;
                 }
-                Claim::Modified(path.into())
+                match verb.to_ascii_lowercase().as_str() {
+                    "modified" | "edited" | "updated" => Claim::Modified(path.into()),
+                    "added" | "created" if path.contains(['.', '/']) => Claim::Added(path.into()),
+                    "deleted" | "removed" if path.contains(['.', '/']) => {
+                        Claim::Deleted(path.into())
+                    }
+                    _ => continue,
+                }
             }
         };
         if !claims.contains(&claim) {
