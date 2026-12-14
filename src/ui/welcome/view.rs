@@ -155,3 +155,36 @@ impl Welcome {
         frame.render_widget(Paragraph::new(text).wrap(Wrap { trim: false }), area);
     }
 }
+
+impl Welcome {
+    fn hints(&self, small: bool) -> Line<'static> {
+        match self.page {
+            Page::Projects if small => {
+                keys(&[("↵", "Open"), ("a", "Add"), ("d", "Remove"), ("q", "Quit")])
+            }
+            Page::Projects => keys(&[
+                ("j/k", "Move"),
+                ("Enter", "Open"),
+                ("a", "Add"),
+                ("s", "Setup"),
+                ("d", "Remove"),
+                ("q", "Quit"),
+            ]),
+            Page::Directory => keys(&[("Enter", "Next"), ("Ctrl+U", "Clear"), ("Esc", "Back")]),
+            Page::Setup => keys(&[("j/k", "Move"), ("Enter", "Select"), ("Esc", "Back")]),
+            Page::Permission => keys(&[("y", "Install"), ("n", "Cancel")]),
+            Page::Remove => keys(&[("y", "Remove"), ("n", "Cancel")]),
+        }
+    }
+
+    fn title(&self) -> String {
+        match self.page {
+            Page::Projects => format!(" PROJECTS  ·  {} ", self.projects.roots.len()),
+            Page::Directory => " ADD PROJECT ".into(),
+            Page::Setup if self.initialized => " AGENT SETUP ".into(),
+            Page::Setup => " INITIALIZE PROJECT  /  AGENT SETUP ".into(),
+            Page::Permission => " PERMISSION ".into(),
+            Page::Remove => " REMOVE PROJECT ".into(),
+        }
+    }
+}
