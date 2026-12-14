@@ -107,3 +107,40 @@ fn claude_tool_results_are_evidence_and_never_prompts() {
     assert_eq!(r[0]["updates"][0], "I will test");
     assert!(r[0]["tests"][0].as_str().unwrap().contains("2 ignored"));
 }
+
+#[test]
+fn frozen_receipt_survives_later_edits() {
+    let dir = project();
+    let root = dir.path();
+    transcript(
+        root,
+        "codex/sessions/demo.jsonl",
+        &[
+            json!({"type":"session_meta","payload":{"cwd":root,"id":"s"}}),
+            json!({"payload":{"type":"task_started","turn_id":"t"}}),
+            json!({"payload":{"type":"user_message","message":"Fix code"}}),
+            json!({"payload":{"type":"task_complete","last_agent_message":"Modified lib.rs"}}),
+        ],
+    );
+    let hook = |phase: &str| {
+        run(
+            root,
+            &["hook", "--codex"],
+            json!({"session_id":"s","turn_id":"t","hook_event_name":phase,"prompt":"Fix code","last_assistant_message":"Modified lib.rs"}),
+        )
+    };
+    hook("SessionStart");
+    fs::write(root.join("lib.rs"), "before").unwrap();
+    hook("UserPromptSubmit");
+    fs::write(root.join("lib.rs"), "after").unwrap();
+    hook("Stop");
+    fs::write(root.join("lib.rs"), "before").unwrap();
+    let r = history(root);
+    assert!(
+        r[0]["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["title"] == "Modified lib.rs" && f["verdict"] == "Verified")
+    );
+}

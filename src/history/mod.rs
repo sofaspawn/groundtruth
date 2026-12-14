@@ -23,6 +23,7 @@ pub struct Receipt {
     pub failures: usize,
     pub tests: Vec<String>,
     pub changes: Vec<String>,
+    pub findings: Vec<crate::model::Finding>,
     pub incomplete: bool,
     pub session: String,
     pub turn: String,
@@ -114,6 +115,7 @@ pub fn load(repo: &Repo) -> History {
             claude::read(path, &repo.root)
         });
     }
+    attach_findings(repo, &mut history);
     history.receipts.sort_by(|a, b| b.at.cmp(&a.at));
     history
 }
@@ -121,4 +123,34 @@ pub fn load(repo: &Repo) -> History {
 fn belongs(cwd: &Value, root: &Path) -> bool {
     cwd.as_str()
         .is_some_and(|path| Path::new(path).starts_with(root))
+}
+
+// Claude does not supply a turn ID. A repeated prompt in the same session
+// is ambiguous, so neither copy receives the snapshot.
+fn attach_findings(repo: &Repo, history: &mut History) {
+    let mut keys = std::collections::HashMap::new();
+    for (index, r) in history.receipts.iter().enumerate() {
+        if r.session.is_empty() {
+            continue;
+        }
+        let prefix = if r.provider == "Codex" {
+            "codex"
+        } else {
+            "claude"
+        };
+        let key = crate::turn::key(&format!("{prefix}:{}", r.session), &r.turn, &r.prompt);
+        keys.entry(key)
+            .and_modify(|slot| *slot = None)
+            .or_insert(Some(index));
+    }
+    for (key, index) in keys {
+        let Some(index) = index else { continue };
+        let path = repo.data.join("receipts").join(key);
+        if let Ok(bytes) = fs::read(path) {
+            match serde_json::from_slice(&bytes) {
+                Ok(findings) => history.receipts[index].findings = findings,
+                Err(_) => history.unreadable += 1,
+            }
+        }
+    }
 }
