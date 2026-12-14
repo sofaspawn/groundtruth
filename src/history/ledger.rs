@@ -69,6 +69,12 @@ pub fn evaluate(repo: &Repo, r: &mut Receipt) {
                 .unwrap_or(name);
             let mut f = statement(i + 1, text, format!("{label} · {result}"));
             check_ci(r, name, result, &mut f);
+            check_tests(
+                r,
+                &label.to_ascii_lowercase(),
+                &result.to_ascii_lowercase(),
+                &mut f,
+            );
             if matches!(
                 result.to_ascii_lowercase().as_str(),
                 "unverified" | "not run" | "skipped" | "unknown"
@@ -78,9 +84,25 @@ pub fn evaluate(repo: &Repo, r: &mut Receipt) {
                 f.explanation = "The agent explicitly disclosed this gap.".into();
             }
             r.findings.push(f);
+        } else if count_claim(&lower).is_some() {
+            let mut f = statement(i + 1, text, plain);
+            check_tests(r, "tests", &lower, &mut f);
+            r.findings.push(f);
         } else if let Some(claim) = crate::claims::extract(&plain).pop() {
             if !r.findings.iter().any(|f| f.claim.as_ref() == Some(&claim)) {
                 let mut f = statement(i + 1, text, plain);
+                if claim == Claim::TestsPassed {
+                    check_tests(
+                        r,
+                        if lower.starts_with("cargo") {
+                            "cargo test"
+                        } else {
+                            "tests"
+                        },
+                        "passed",
+                        &mut f,
+                    )
+                }
                 f.claim = Some(claim);
                 r.findings.push(f);
             }
@@ -213,4 +235,81 @@ fn artifact(repo: &Repo, r: &Receipt, n: usize, line: &str) -> Option<Finding> {
         });
     }
     Some(f)
+}
+
+fn count_claim(text: &str) -> Option<usize> {
+    let mut words = text.split_whitespace();
+    let n = words.next()?.parse().ok()?;
+    match (words.next()?, words.next(), words.next()) {
+        ("passed", None, None) | ("tests", Some("passed"), None) => Some(n),
+        _ => None,
+    }
+}
+
+fn check_tests(r: &Receipt, label: &str, result: &str, f: &mut Finding) {
+    let expected = count_claim(result);
+    if expected.is_none() && result != "passed" && result != "pass" {
+        return;
+    }
+    let suite = match label {
+        "python tests" | "pytest" => "pytest",
+        "cargo test" | "rust tests" => "cargo test",
+        "tests" => "",
+        "c build and tests" | "c tests" => "make test",
+        _ => return,
+    };
+    let Some((index, run)) = r
+        .runs
+        .iter()
+        .enumerate()
+        .rev()
+        .find(|(_, v)| v.runner.contains(suite))
+    else {
+        return;
+    };
+    f.evidence.push(Evidence {
+        path: Some(format!("Command #{}", run.command)),
+        detail: r.tests[index].clone(),
+    });
+    f.limitation="Latest matching recorded output. Compound shell exit codes cannot prove individual steps. Coverage and snapshot freshness unknown.".into();
+    if r.incomplete {
+        f.explanation = "Incomplete execution record.".into();
+        return;
+    }
+    if suite == "make test" {
+        f.explanation="The recorded test output does not independently establish a complete C build and test run.".into();
+        return;
+    }
+    if let Some(n) = expected {
+        f.title = format!(
+            "{} · {n} passed",
+            if suite.is_empty() {
+                "Test output"
+            } else {
+                suite
+            }
+        );
+        let Some(actual) = run.passed else { return };
+        if run.summaries > 1 && run.runner.contains("pytest") {
+            return;
+        }
+        f.explanation = format!("Latest matching summary reports {actual} passed.");
+        f.verdict = if actual == n {
+            Verdict::Verified
+        } else if !run.compound && run.exit.is_some() {
+            Verdict::Contradicted
+        } else {
+            Verdict::Unknown
+        };
+    } else if run.failed > 0 && !run.compound && run.exit.is_some_and(|code| code != 0) {
+        f.verdict = Verdict::Contradicted;
+        f.explanation = format!("{} failures in the matching run.", run.failed);
+    } else if run.passed.is_some_and(|n| n > 0)
+        && run.failed == 0
+        && run.exit == Some(0)
+        && !run.compound
+    {
+        f.verdict = Verdict::Verified;
+        f.explanation = "Matching test summary and zero exit status.".into();
+    }
 }
