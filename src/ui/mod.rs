@@ -48,3 +48,49 @@ pub fn run(repo: Repo) -> Result<()> {
     ratatui::restore();
     result
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{App, render};
+    use crate::{model::*, rules};
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use ratatui::{Terminal, backend::TestBackend};
+
+    #[test]
+    fn navigate_live_report_and_timeline() {
+        let session = Session {
+            id: "demo".into(),
+            agent: None,
+            started: 1,
+            baseline: Snapshot::new(),
+            events: vec![Event {
+                at: 1,
+                kind: EventKind::Started,
+            }],
+        };
+        let mut app = App::default();
+        app.update(Ok(rules::audit(session, &Snapshot::new())));
+        let mut terminal = Terminal::new(TestBackend::new(90, 24)).unwrap();
+        for (key, expected) in [
+            (KeyCode::Enter, "Evidence & limits"),
+            (KeyCode::Char('v'), "No matching findings"),
+            (KeyCode::Char('v'), "No recorded Cargo test run"),
+            (KeyCode::Tab, "Timeline"),
+            (KeyCode::Tab, "Findings"),
+        ] {
+            assert!(!app.key(KeyEvent::new(key, KeyModifiers::NONE)));
+            terminal
+                .draw(|frame| render::draw(frame, &mut app))
+                .unwrap();
+            let screen: String = terminal
+                .backend()
+                .buffer()
+                .content
+                .iter()
+                .map(|cell| cell.symbol())
+                .collect();
+            assert!(screen.contains(expected), "{screen}");
+        }
+        assert!(app.key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)));
+    }
+}

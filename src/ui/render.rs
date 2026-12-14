@@ -99,10 +99,22 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
                             .bold(),
                         format!("{:<15}", f.category).cyan(),
                         f.title.clone().into(),
+                        if f.category == "Tests" {
+                            format!("  ·  {}", f.explanation).fg(color)
+                        } else if f.claim.is_none() {
+                            "  ·  observed".dark_gray()
+                        } else {
+                            Span::raw("")
+                        },
                     ]))
                 })
                 .collect(),
         )
+    };
+    let items = if items.is_empty() {
+        vec![ListItem::new(" No matching findings").dark_gray()]
+    } else {
+        items
     };
     let list = List::new(items)
         .block(
@@ -125,6 +137,12 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         }
         lines.push(Line::default());
         lines.push(Line::from(f.limitation).yellow());
+        let width = usize::from(area.width.saturating_sub(2).max(1));
+        let rows: usize = lines
+            .iter()
+            .map(|line| line.width().div_ceil(width).max(1))
+            .sum();
+        app.scroll = app.scroll.min(rows.saturating_sub(1) as u16);
         let text = Paragraph::new(lines)
             .block(Block::bordered().title(" Evidence & limits ").cyan())
             .wrap(Wrap { trim: false })
