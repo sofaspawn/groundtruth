@@ -43,7 +43,7 @@ fn table(text: &str) -> Option<(&str, &str)> {
     Some((name.trim(), result))
 }
 
-pub fn evaluate(_repo: &Repo, r: &mut Receipt) {
+pub fn evaluate(repo: &Repo, r: &mut Receipt) {
     skipped_jobs(r);
     let mut fenced = false;
     for (i, line) in r.reply.lines().enumerate() {
@@ -57,6 +57,10 @@ pub fn evaluate(_repo: &Repo, r: &mut Receipt) {
         }
         let plain = text.trim_start_matches("- ").replace("**", "");
         let lower = plain.trim_end_matches('.').to_ascii_lowercase();
+        if let Some(f) = artifact(repo, r, i + 1, text) {
+            r.findings.push(f);
+            continue;
+        }
         if let Some((name, result)) = table(text) {
             let label = name
                 .trim_start_matches('[')
@@ -149,4 +153,64 @@ fn skipped_jobs(r: &mut Receipt) {
             });
         }
     }
+}
+
+fn artifact(repo: &Repo, r: &Receipt, n: usize, line: &str) -> Option<Finding> {
+    use crate::revisions;
+    use std::path::{Component, Path};
+    let link = line.strip_prefix("- [")?.strip_suffix(')')?;
+    let (_, target) = link.split_once("](")?;
+    if target.contains("://") {
+        return None;
+    }
+    let path = Path::new(target.split('#').next()?);
+    let relative = if path.is_absolute() {
+        path.strip_prefix(&repo.root).ok()?
+    } else {
+        path
+    };
+    if !relative
+        .components()
+        .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+    {
+        return None;
+    }
+    let name = relative.to_str()?.trim_start_matches("./");
+    if name.is_empty() {
+        return None;
+    }
+    let mut f = statement(n, line, format!("Linked file · {name}"));
+    f.limitation="Checks file presence at the observed commit only. Does not establish authorship, functionality or content quality.".into();
+    let Some((command, sha)) = r.revisions.last() else {
+        return Some(f);
+    };
+    let Ok(commit) = revisions::resolve(repo, sha) else {
+        return Some(f);
+    };
+    let Ok(raw) = revisions::git(
+        repo,
+        &["--literal-pathspecs", "ls-tree", "-z", &commit, "--", name],
+    ) else {
+        return Some(f);
+    };
+    let row = String::from_utf8_lossy(&raw);
+    if let Some((meta, file)) = row.trim_end_matches('\0').split_once('\t')
+        && file == name
+        && meta.starts_with("100")
+        && meta.contains(" blob ")
+    {
+        f.verdict = Verdict::Verified;
+        f.explanation = format!("Present in {sha}.");
+        f.evidence.push(Evidence {
+            path: Some(name.into()),
+            detail: format!("Command #{command} · git ls-tree {sha} · {meta}"),
+        });
+    } else {
+        f.explanation = format!("No regular file in {sha}. Uncommitted files remain unknown.");
+        f.evidence.push(Evidence {
+            path: Some(name.into()),
+            detail: format!("git ls-tree {sha} · no matching regular file"),
+        });
+    }
+    Some(f)
 }
