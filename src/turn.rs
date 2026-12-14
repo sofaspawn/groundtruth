@@ -39,3 +39,30 @@ pub fn begin(repo: &Repo, s: &Session, turn: &str, prompt: &str) -> Result<()> {
     fs::write(path, serde_json::to_vec(&pending)?)?;
     Ok(())
 }
+
+pub fn finish(repo: &Repo, id: &str, turn: &str) -> Result<()> {
+    let _lock = repo.lock()?;
+    let path = repo.data.join("pending");
+    if !path.exists() {
+        return Ok(());
+    }
+    let p: Pending = serde_json::from_slice(&fs::read(&path)?)?;
+    if p.session != id || p.turn != turn {
+        return Ok(());
+    }
+    let mut session = repo.latest()?;
+    ensure!(
+        session.id == id && session.events.len() > p.offset,
+        "Session changed during receipt capture"
+    );
+    fs::remove_file(path)?;
+    session.baseline = p.baseline;
+    session.events.drain(..p.offset);
+    let report = crate::rules::audit(session, &repo.snapshot()?);
+    let dir = repo.data.join("receipts");
+    fs::create_dir_all(&dir)?;
+    let tmp = dir.join("writing");
+    fs::write(&tmp, serde_json::to_vec(&report.findings)?)?;
+    fs::rename(tmp, dir.join(p.key))?;
+    Ok(())
+}
