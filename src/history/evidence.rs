@@ -47,6 +47,11 @@ fn summary(line: &str) -> bool {
 impl Receipt {
     pub fn command(&mut self, cmd: &str, output: &str, exit: Option<i64>) {
         self.commands += 1;
+        if exit == Some(0)
+            && let Some(check) = workflow(cmd, output, self.commands)
+        {
+            self.workflows.push(check)
+        }
         self.failures += usize::from(exit.is_some_and(|v| v != 0));
         let name = runner(cmd);
         if name.is_empty() {
@@ -172,4 +177,60 @@ fn keep_retries_separate() {
     assert_eq!(r.runs[0].failed, 1);
     assert_eq!(r.runs[0].skipped, 2);
     assert_eq!(r.runs[1].passed, Some(5));
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct Workflow {
+    pub id: String,
+    pub command: usize,
+    pub conclusion: String,
+    pub skipped: Vec<String>,
+}
+
+fn workflow(cmd: &str, output: &str, command: usize) -> Option<Workflow> {
+    let mut words = cmd.trim().strip_prefix("gh run view ")?.split_whitespace();
+    let id = words.next()?;
+    if !id.bytes().all(|b| b.is_ascii_digit())
+        || !cmd.contains("--json")
+        || cmd.matches("gh run view ").count() != 1
+    {
+        return None;
+    }
+    let value: serde_json::Value = serde_json::from_str(output.lines().next()?).ok()?;
+    let (conclusion, skipped) = if let Some(items) = value.as_array() {
+        let offset = usize::from(items.first()?.as_str()? == "completed");
+        let skipped = items[offset + 1..]
+            .iter()
+            .filter(|job| job[1] == "skipped")
+            .filter_map(|j| j[0].as_str().map(super::clean))
+            .collect();
+        (items.get(offset)?.as_str()?, skipped)
+    } else {
+        let skipped = value["jobs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|job| job["conclusion"] == "skipped")
+            .filter_map(|j| j["name"].as_str().map(super::clean))
+            .collect();
+        (value["conclusion"].as_str()?, skipped)
+    };
+    matches!(conclusion, "success" | "failure" | "cancelled").then(|| Workflow {
+        id: id.into(),
+        command,
+        conclusion: conclusion.into(),
+        skipped,
+    })
+}
+
+#[test]
+fn workflow_success_can_include_a_skipped_job() {
+    let f = workflow(
+        "gh run view 42 --json status,conclusion,jobs",
+        r#"["completed","success",["linux","success"],["device","skipped"]]"#,
+        3,
+    )
+    .unwrap();
+    assert_eq!(f.skipped, ["device"]);
+    assert_eq!(f.id, "42");
 }
