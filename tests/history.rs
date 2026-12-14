@@ -209,3 +209,60 @@ fn empty_and_ambiguous_execution_dont_verify_a_suite() {
     assert_eq!(r[0]["totals"]["verified"], 0);
     assert_eq!(r[0]["totals"]["contradicted"], 0);
 }
+
+#[test]
+fn git_comparisons_use_observed_commits_only() {
+    let dir = project();
+    let root = dir.path();
+    let git = |args: &[&str]| {
+        let out = Command::new("git")
+            .current_dir(root)
+            .args([
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=a@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    fs::write(root.join("test_main.py"), "def test_ok():\n    assert True").unwrap();
+    git(&["add", "."]);
+    git(&["commit", "-qm", "before"]);
+    let start = git(&["log", "-1", "--oneline"]);
+    fs::remove_file(root.join("test_main.py")).unwrap();
+    fs::write(root.join("report.md"), "tested").unwrap();
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "after"]);
+    let end = git(&["log", "-1", "--oneline"]);
+    fs::remove_file(root.join("report.md")).unwrap();
+    fs::write(root.join("later.md"), "post-session").unwrap();
+    transcript(
+        root,
+        "codex/sessions/c.jsonl",
+        &[
+            json!({"type":"session_meta","payload":{"cwd":root,"id":"demo"}}),
+            json!({"payload":{"type":"user_message","message":"write a report"}}),
+            command("git log -1 --oneline", &start, 0),
+            command("git log -1 --oneline", &end, 0),
+            json!({"payload":{"type":"task_complete","last_agent_message":"- [Report](report.md)\n- [Later](later.md)"}}),
+        ],
+    );
+    let r = history(root);
+    assert_eq!(r[0]["totals"]["files"], 2);
+    assert_eq!(r[0]["totals"]["review"], 2);
+    let rows = r[0]["findings"].as_array().unwrap();
+    assert!(
+        rows.iter()
+            .any(|f| f["title"] == "Linked file · report.md" && f["verdict"] == "Verified")
+    );
+    assert!(
+        rows.iter()
+            .any(|f| f["title"] == "Linked file · later.md" && f["verdict"] == "Unknown")
+    );
+}
