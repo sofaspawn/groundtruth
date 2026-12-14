@@ -7,6 +7,8 @@ pub struct Signals {
     pub assertions: Vec<usize>,
     pub comparisons: Vec<usize>,
     pub skips: Vec<usize>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unconditional: Vec<usize>,
 }
 
 pub fn is_test(path: &str) -> bool {
@@ -58,6 +60,17 @@ pub fn scan(bytes: &[u8]) -> Option<Signals> {
             "require.",
         ]) {
             result.assertions.push(i + 1);
+            if matches!(
+                line.trim_end_matches(';').trim(),
+                "assert True"
+                    | "assert 1"
+                    | "assert!(true)"
+                    | "assert(true)"
+                    | "self.assertTrue(True)"
+                    | "expect(true).toBe(true)"
+            ) {
+                result.unconditional.push(i + 1);
+            }
             if [
                 "==",
                 "!=",

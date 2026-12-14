@@ -428,10 +428,19 @@ fn test_integrity(ctx: &Context, out: &mut Vec<Finding>) {
                 ("Assertions", &old.assertions, &new.assertions),
                 ("Explicit comparisons", &old.comparisons, &new.comparisons),
                 ("Skip markers", &old.skips, &new.skips),
+                (
+                    "Constant assertions",
+                    &old.unconditional,
+                    &new.unconditional,
+                ),
             ] {
-                let skip = label == "Skip markers";
-                if (skip && b.len() > a.len()) || (!skip && b.len() < a.len()) {
-                    let (side, lines) = if skip { ("after", b) } else { ("before", a) };
+                let increase = matches!(label, "Skip markers" | "Constant assertions");
+                if (increase && b.len() > a.len()) || (!increase && b.len() < a.len()) {
+                    let (side, lines) = if increase {
+                        ("after", b)
+                    } else {
+                        ("before", a)
+                    };
                     note(format!(
                         "{label}  {} → {}  ·  {side} lines {:?}",
                         a.len(),

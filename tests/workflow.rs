@@ -278,3 +278,15 @@ fn warns_about_weaker_tests_and_deleted_files_without_asserting_intent() {
     assert!(report.to_string().contains("Explicit comparisons"));
     assert!(report.to_string().contains("Skip markers"));
 }
+
+#[test]
+fn constant_assertion_is_a_risk_even_when_counts_match() {
+    let p = Project::new();
+    p.write("test_example.py", "def test_ok():\n    assert result");
+    p.ok(&["init"]);
+    p.write("test_example.py", "def test_ok():\n    assert True");
+    let report = p.audit();
+    let risk = finding(&report, "Possible test weakening · test_example.py");
+    assert_eq!(risk["verdict"], "Unknown");
+    assert!(risk["evidence"].to_string().contains("Constant assertions"));
+}
