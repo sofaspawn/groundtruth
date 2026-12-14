@@ -5,7 +5,7 @@ use ratatui::{
 
 pub fn draw(frame: &mut Frame, project: &str) -> Rect {
     let [banner, body, footer] = Layout::vertical([
-        Constraint::Length(5),
+        Constraint::Length(6),
         Constraint::Min(1),
         Constraint::Length(2),
     ])
@@ -17,14 +17,21 @@ pub fn draw(frame: &mut Frame, project: &str) -> Rect {
             Line::from(vec!["  ▌ ✓ ▐   ".cyan(), project.cyan().bold()]),
             Line::from(vec![
                 "  ▙▄▟▄▟   ".cyan(),
-                "Review what your coding agent did, one prompt at a time.".gray(),
+                "Check agent claims against commands and repository changes.".gray(),
+            ]),
+            Line::default(),
+            Line::from(vec![
+                "  ✓ Verified   ".green(),
+                "× Contradicted   ".red(),
+                "? Unknown   ".yellow(),
+                "! Review".light_magenta(),
             ]),
         ]),
         banner,
     );
     frame.render_widget(
         Paragraph::new(
-            " ↑↓ Select   Enter/click Receipt     r  Refresh     l  Live audit     q  Quit",
+            " ↑↓ Select   Enter/click Ledger     r  Refresh     l  Live audit     q  Quit",
         )
         .cyan(),
         footer,
@@ -80,7 +87,7 @@ impl Browser {
             );
         }
         let title = format!(
-            " Prompt history   {}   ·   newest first ",
+            " Claim ledgers   ·   {} prompts   ·   newest first ",
             history.receipts.len()
         );
         let block = Block::bordered()
@@ -90,13 +97,23 @@ impl Browser {
         let items = history.receipts.iter().map(|r| {
             let when = r.at.chars().take(16).collect::<String>().replace('T', " ");
             let zone = if r.at.ends_with('Z') { " UTC" } else { "" };
-            let status = if r.incomplete {
-                "partial"
-            } else if !r.findings.is_empty() {
-                "audit saved"
+            let n = &r.totals;
+            let mut metrics = vec![r.provider.cyan(), format!("  {when}{zone}  ").gray()];
+            if n.verified + n.contradicted + n.unknown == 0 {
+                metrics.push("No recognized claims".gray())
             } else {
-                "transcript"
-            };
+                metrics.extend([
+                    format!("✓ {} ", n.verified).green(),
+                    format!("× {} ", n.contradicted).red(),
+                    format!("? {} ", n.unknown).yellow(),
+                ]);
+            }
+            if n.review > 0 {
+                metrics.push(format!("  ! {} review", n.review).light_magenta())
+            }
+            if r.incomplete {
+                metrics.push("  Partial".yellow())
+            }
             ListItem::new(vec![
                 Line::from(super::receipt::preview(
                     &r.prompt,
@@ -104,14 +121,7 @@ impl Browser {
                 ))
                 .bold()
                 .white(),
-                Line::from(vec![
-                    r.provider.cyan(),
-                    format!(
-                        "   {when}{zone}   ·   {status}   ·   {} commands",
-                        r.commands
-                    )
-                    .gray(),
-                ]),
+                Line::from(metrics),
                 Line::default(),
             ])
         });
