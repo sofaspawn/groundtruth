@@ -44,6 +44,7 @@ fn table(text: &str) -> Option<(&str, &str)> {
 }
 
 pub fn evaluate(_repo: &Repo, r: &mut Receipt) {
+    skipped_jobs(r);
     let mut fenced = false;
     for (i, line) in r.reply.lines().enumerate() {
         let text = line.trim();
@@ -63,6 +64,7 @@ pub fn evaluate(_repo: &Repo, r: &mut Receipt) {
                 .next()
                 .unwrap_or(name);
             let mut f = statement(i + 1, text, format!("{label} · {result}"));
+            check_ci(r, name, result, &mut f);
             if matches!(
                 result.to_ascii_lowercase().as_str(),
                 "unverified" | "not run" | "skipped" | "unknown"
@@ -95,6 +97,56 @@ pub fn evaluate(_repo: &Repo, r: &mut Receipt) {
                 text,
                 plain.split("](").next().unwrap_or(&plain).replace('[', ""),
             ));
+        }
+    }
+}
+
+fn check_ci(r: &Receipt, name: &str, result: &str, f: &mut Finding) {
+    if !matches!(
+        result.to_ascii_lowercase().as_str(),
+        "passed" | "success" | "green"
+    ) {
+        return;
+    }
+    let Some((_, suffix)) = name.split_once("/actions/runs/") else {
+        return;
+    };
+    let id = suffix.trim_end_matches(')');
+    let Some(run) = r.workflows.iter().rev().find(|w| w.id == id) else {
+        return;
+    };
+    f.verdict = match run.conclusion.as_str() {
+        "success" => Verdict::Verified,
+        "failure" => Verdict::Contradicted,
+        _ => Verdict::Unknown,
+    };
+    f.explanation = format!("Run {id} concluded with {}.", run.conclusion);
+    f.evidence.push(Evidence {
+        path: Some(format!("Command #{}", run.command)),
+        detail: format!(
+            "gh run view {id} · {} · {} skipped jobs",
+            run.conclusion,
+            run.skipped.len()
+        ),
+    });
+    f.limitation = "Workflow conclusion only. A successful run can contain skipped jobs.".into();
+}
+
+fn skipped_jobs(r: &mut Receipt) {
+    for run in &r.workflows {
+        for job in &run.skipped {
+            r.findings.push(Finding {
+                category: "Gaps".into(),
+                claim: None,
+                verdict: Verdict::Verified,
+                title: format!("Skipped CI job · {job} · #{}", run.id),
+                explanation: "The workflow did not run this job.".into(),
+                evidence: vec![Evidence {
+                    path: Some(format!("Command #{}", run.command)),
+                    detail: format!("gh run view {} · {job} · skipped", run.id),
+                }],
+                limitation: "The record does not establish why the job was skipped.".into(),
+            });
         }
     }
 }
