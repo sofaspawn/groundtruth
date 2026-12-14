@@ -103,14 +103,15 @@ impl Repo {
             .current_dir(&self.root)
             .stdout(Stdio::piped())
             .spawn()?;
-        let (mut passed, mut failed) = (0, 0);
+        let (mut passed, mut failed, mut skipped) = (0, 0, 0);
         for line in BufReader::new(child.stdout.take().unwrap()).split(b'\n') {
             let bytes = line?;
             io::stdout().write_all(&bytes)?;
             io::stdout().write_all(b"\n")?;
-            if let Some((p, f)) = counts(&String::from_utf8_lossy(&bytes)) {
+            if let Some((p, f, s)) = counts(&String::from_utf8_lossy(&bytes)) {
                 passed += p;
                 failed += f;
+                skipped += s;
             }
         }
         let code = child.wait()?.code();
@@ -123,17 +124,37 @@ impl Repo {
                 after,
                 passed,
                 failed,
+                skipped,
             },
         )?;
         Ok(code.unwrap_or(1))
     }
 }
 
-fn counts(line: &str) -> Option<(usize, usize)> {
+fn counts(line: &str) -> Option<(usize, usize, usize)> {
     let rest = line
         .strip_prefix("test result: ok. ")
         .or_else(|| line.strip_prefix("test result: FAILED. "))?;
     let (p, rest) = rest.split_once(" passed; ")?;
-    let (f, _) = rest.split_once(" failed;")?;
-    Some((p.parse().ok()?, f.parse().ok()?))
+    let (f, tail) = rest.split_once(" failed;")?;
+    let skipped = tail
+        .split(';')
+        .filter_map(|part| {
+            let (n, kind) = part.trim().split_once(' ')?;
+            matches!(kind, "ignored" | "filtered out")
+                .then(|| n.parse::<usize>().ok())
+                .flatten()
+        })
+        .sum();
+    Some((p.parse().ok()?, f.parse().ok()?, skipped))
+}
+
+#[test]
+fn distinguish_filters_and_ignored_tests_from_passes() {
+    assert_eq!(
+        counts(
+            "test result: ok. 4 passed; 0 failed; 2 ignored; 0 measured; 3 filtered out; finished in 0.00s"
+        ),
+        Some((4, 0, 5))
+    );
 }

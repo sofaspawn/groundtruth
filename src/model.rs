@@ -46,6 +46,8 @@ pub enum EventKind {
         after: String,
         passed: usize,
         failed: usize,
+        #[serde(default)]
+        skipped: usize,
     },
     Summary(Vec<Claim>),
     Ended,

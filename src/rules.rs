@@ -314,7 +314,7 @@ fn tests(ctx: &Context, out: &mut Vec<Finding>) {
                 detail: format!("{command} · started {}", events[index].at),
             });
             reason = "Run in progress or result missing.";
-            if let Some((code, after, passed, failed)) =
+            if let Some((code, after, passed, failed, skipped)) =
                 events[index + 1..].iter().find_map(|e| match &e.kind {
                     EventKind::TestFinished {
                         id: run,
@@ -322,7 +322,8 @@ fn tests(ctx: &Context, out: &mut Vec<Finding>) {
                         after,
                         passed,
                         failed,
-                    } if run == id => Some((*code, after, *passed, *failed)),
+                        skipped,
+                    } if run == id => Some((*code, after, *passed, *failed, *skipped)),
                     _ => None,
                 })
             {
@@ -330,8 +331,19 @@ fn tests(ctx: &Context, out: &mut Vec<Finding>) {
                 let exit = code.map_or_else(|| "unavailable".into(), |v| v.to_string());
                 evidence.push(Evidence {
                     path: None,
-                    detail: format!("Exit {exit} · {passed} passed · {failed} failed\nBefore {before}\nAfter  {after}\nNow    {current}"),
+                    detail: format!("Exit {exit} · {passed} passed · {failed} failed · {skipped} ignored/filtered\nBefore {before}\nAfter  {after}\nNow    {current}"),
                 });
+                if skipped > 0 && !out.iter().any(|f| f.title.starts_with("Partial test run")) {
+                    out.push(Finding {
+                        category: "Gaps".into(),
+                        claim: None,
+                        verdict: Verdict::Verified,
+                        title: format!("Partial test run · {skipped} ignored or filtered"),
+                        explanation: "The harness did not execute all discovered tests.".into(),
+                        evidence: evidence.clone(),
+                        limitation: "Ignored or filtered tests may be intentional.".into(),
+                    });
+                }
                 reason = if before != after {
                     "Working tree changed during the run."
                 } else if after != &current {
