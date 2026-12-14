@@ -6,7 +6,11 @@ use crate::{inspect, repo::Repo};
 use anyhow::Result;
 use crossterm::event::{self, Event, KeyCode, KeyEventKind};
 use state::App;
-use std::{sync::mpsc, thread, time::Duration};
+use std::{
+    sync::mpsc,
+    thread,
+    time::{Duration, Instant},
+};
 
 pub fn run(repo: Repo) -> Result<()> {
     let project = repo
@@ -29,13 +33,13 @@ pub fn run(repo: Repo) -> Result<()> {
     });
     reload.send(())?;
     let (send, receive) = mpsc::sync_channel(1);
+    let (inspect_now, inspections) = mpsc::sync_channel(1);
     thread::spawn(move || {
-        loop {
+        while inspections.recv().is_ok() {
             let report = inspect(&repo).map_err(|e| format!("{e:#}"));
             if send.send(report).is_err() {
                 break;
             }
-            thread::sleep(Duration::from_secs(2));
         }
     });
     let mut terminal = ratatui::init();
@@ -43,7 +47,12 @@ pub fn run(repo: Repo) -> Result<()> {
         crossterm::execute!(std::io::stdout(), event::EnableMouseCapture)?;
         let mut app = App::default();
         let mut dirty = true;
+        let mut next = Instant::now();
         loop {
+            if live && Instant::now() >= next {
+                let _ = inspect_now.try_send(());
+                next = Instant::now() + Duration::from_secs(2);
+            }
             if let Ok(data) = history.try_recv() {
                 browser.history = Some(data);
                 browser.move_by(0);
@@ -91,6 +100,7 @@ pub fn run(repo: Repo) -> Result<()> {
                             }
                         }
                         if key.code == KeyCode::Char('l') {
+                            next = Instant::now();
                             live = !live
                         } else if live && key.code == KeyCode::Esc && !app.expanded {
                             live = false

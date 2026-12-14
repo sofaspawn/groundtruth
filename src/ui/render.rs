@@ -56,10 +56,8 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         header,
     );
     frame.render_widget(
-        Line::from(
-            " ↑↓ move  Enter details  PgUp/Dn scroll  Tab view  v verdict  c category  q quit",
-        )
-        .dark_gray(),
+        Line::from(" Esc home  ↑↓ move  Enter details  Tab view  v verdict  c category  q quit")
+            .dark_gray(),
         footer,
     );
     let Some(report) = &app.report else {
