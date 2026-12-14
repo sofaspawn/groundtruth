@@ -268,3 +268,6 @@ impl Welcome {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
