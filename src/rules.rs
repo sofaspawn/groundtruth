@@ -125,7 +125,7 @@ fn files(ctx: &Context, out: &mut Vec<Finding>) {
             evidence: vec![Evidence {
                 path: Some(path.clone()),
                 detail: format!(
-                    "SHA-256 {} → {}",
+                    "Fingerprint {} → {}",
                     before.map_or("absent", |v| &v.digest),
                     after.map_or("absent", |v| &v.digest)
                 ),

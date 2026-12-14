@@ -113,7 +113,7 @@ pub fn is_manifest(name: &str) -> bool {
     matches!(name.rsplit('/').next(), Some("Cargo.toml" | "package.json"))
 }
 
-fn parse_manifest(name: &str, bytes: &[u8]) -> Result<BTreeMap<String, String>> {
+pub(crate) fn parse_manifest(name: &str, bytes: &[u8]) -> Result<BTreeMap<String, String>> {
     use serde_json::Value;
     let mut deps = BTreeMap::new();
     let cargo = name.ends_with("Cargo.toml");

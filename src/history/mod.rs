@@ -25,6 +25,7 @@ pub struct Receipt {
     pub runs: Vec<evidence::Run>,
     pub workflows: Vec<evidence::Workflow>,
     pub revisions: Vec<(usize, String)>,
+    pub range: Option<String>,
     pub passed: Vec<String>,
     pub not_run: Vec<String>,
     pub failed: Vec<String>,
@@ -122,6 +123,9 @@ pub fn load(repo: &Repo) -> History {
         });
     }
     attach_findings(repo, &mut history);
+    for r in &mut history.receipts {
+        compare_revisions(repo, r)
+    }
     history.receipts.sort_by(|a, b| b.at.cmp(&a.at));
     history
 }
@@ -159,4 +163,47 @@ fn attach_findings(repo: &Repo, history: &mut History) {
             }
         }
     }
+}
+
+fn compare_revisions(repo: &Repo, r: &mut Receipt) {
+    use crate::{
+        model::{Event, EventKind, Session},
+        revisions,
+    };
+    let (Some((_, first)), Some((_, last))) = (r.revisions.first(), r.revisions.last()) else {
+        return;
+    };
+    if first == last || !r.findings.is_empty() {
+        return;
+    }
+    let (Ok(a), Ok(b)) = (
+        revisions::resolve(repo, first),
+        revisions::resolve(repo, last),
+    ) else {
+        return;
+    };
+    let Ok([baseline, end]) = revisions::compare(repo, &a, &b) else {
+        return;
+    };
+    let session = Session {
+        id: r.session.clone(),
+        agent: None,
+        started: 0,
+        baseline,
+        events: vec![Event {
+            at: 0,
+            kind: EventKind::Summary(crate::claims::extract(&r.reply)),
+        }],
+    };
+    let mut findings = crate::rules::audit(session, &end).findings;
+    findings.retain(|f| f.category != "Tests");
+    for f in &mut findings {
+        f.evidence.push(crate::model::Evidence {
+            path: None,
+            detail: format!("git diff --no-ext-diff {first} {last}"),
+        });
+        f.limitation="Observed commits only. No attribution or uncommitted edits. Test patterns and manifest checks have limited coverage.".into();
+    }
+    r.range = Some(format!("{first}..{last}"));
+    r.findings = findings;
 }
