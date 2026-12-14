@@ -81,6 +81,7 @@ pub struct Finding {
 
 #[derive(Debug, Serialize)]
 pub struct Report {
+    pub provider: &'static str,
     pub session: String,
     pub started: u64,
     pub status: &'static str,

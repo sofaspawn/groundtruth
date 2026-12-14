@@ -198,3 +198,50 @@ fn claude_hooks_preserve_settings_and_discard_raw_content() {
         .success()
     );
 }
+
+#[test]
+fn codex_and_claude_have_separate_hooks_and_session_identity() {
+    let p = Project::new();
+    p.ok(&["init", "--both"]);
+    p.ok(&["init", "--codex"]);
+    let settings: Value =
+        serde_json::from_slice(&fs::read(p.0.path().join(".codex/hooks.json")).unwrap()).unwrap();
+    assert_eq!(settings["hooks"]["Stop"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        settings["hooks"]["Stop"][0]["hooks"][0]["command"],
+        "groundtruth hook --codex"
+    );
+    assert!(settings["hooks"].get("PostToolUseFailure").is_none());
+    let hook = |event: Value| {
+        let output = p.invoke(&["hook", "--codex"], &event.to_string());
+        assert!(output.status.success(), "{output:?}");
+        assert!(output.stdout.is_empty());
+    };
+    hook(json!({"hook_event_name":"SessionStart","source":"startup","session_id":"x"}));
+    p.write("changed", "test");
+    hook(json!({"hook_event_name":"SessionStart","source":"compact","session_id":"x"}));
+    hook(
+        json!({"hook_event_name":"PreToolUse","tool_name":"Bash","session_id":"x","tool_input":{"command":"cargo test"}}),
+    );
+    hook(
+        json!({"hook_event_name":"PostToolUse","tool_name":"Bash","session_id":"x","tool_response":"success"}),
+    );
+    hook(
+        json!({"hook_event_name":"Stop","session_id":"x","last_assistant_message":"Modified changed\nTests passed"}),
+    );
+    let report = p.audit();
+    assert_eq!(report["provider"], "Codex");
+    assert_eq!(finding(&report, "Added changed")["verdict"], "Verified");
+    assert_eq!(
+        finding(&report, "Recorded tests passed")["verdict"],
+        "Unknown"
+    );
+    let end = json!({"hook_event_name":"SessionEnd","session_id":"x"});
+    assert!(
+        !p.invoke(&["hook", "--claude"], &end.to_string())
+            .status
+            .success()
+    );
+    hook(end);
+    assert_eq!(p.audit()["status"], "Ended");
+}

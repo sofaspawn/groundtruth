@@ -30,7 +30,8 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     .areas(frame.area());
     let status = app.report.as_ref().map_or("Inspecting".into(), |r| {
         format!(
-            "{}   ·   {} events   ·   {}",
+            "{}   ·   {}   ·   {} events   ·   {}",
+            r.provider,
             r.status,
             r.timeline.len(),
             r.session

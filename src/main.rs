@@ -1,5 +1,6 @@
 mod claims;
-mod claude;
+mod hooks;
+use hooks::Agent;
 mod model;
 mod repo;
 mod rules;
@@ -16,7 +17,8 @@ use std::{
 };
 
 const HELP: &str = "groundtruth                 Open live dashboard
-groundtruth init [--claude] Start a new baseline. --claude authorizes local hook installation
+groundtruth init [--codex | --claude | --both | --manual]
+    Start a new baseline. Agent flags authorize project hook installation.
 groundtruth run -- cargo test [args...]
 groundtruth summary 'Tests passed'   Read one statement per line or pipe stdin
 groundtruth audit --last [--json]";
@@ -41,23 +43,42 @@ fn main() -> Result<ExitCode> {
     let repo = Repo::open(Path::new("."))?;
     match words.as_slice() {
         [] => ui::run(repo)?,
-        ["init"] | ["init", "--claude"] => {
-            let mut install = args.len() == 2;
-            if !install && io::stdin().is_terminal() {
-                print!("Install Claude Code hooks in .claude/settings.local.json? [y/N] ");
-                io::stdout().flush()?;
-                let mut answer = String::new();
-                io::stdin().read_line(&mut answer)?;
-                install = matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes");
-            }
-            if install {
-                claude::install(&repo)?;
-                println!("Hooks installed. Ensure groundtruth is on Claude Code's PATH.");
+        ["init"] | ["init", "--codex" | "--claude" | "--both" | "--manual"] => {
+            let mut answer = String::new();
+            let choice = match words.get(1) {
+                Some(flag) => flag.trim_start_matches("--"),
+                None if io::stdin().is_terminal() => {
+                    print!(
+                        "Install project hooks? Choose codex (.codex/hooks.json), claude (.claude/settings.local.json), both, or manual [manual] "
+                    );
+                    io::stdout().flush()?;
+                    io::stdin().read_line(&mut answer)?;
+                    answer.trim()
+                }
+                None => "manual",
+            };
+            match choice {
+                "codex" | "claude" | "both" => {
+                    if choice != "claude" {
+                        hooks::install(&repo, Agent::Codex)?;
+                        println!(
+                            "Codex hooks installed. Review and trust them with /hooks in a trusted project."
+                        );
+                    }
+                    if choice != "codex" {
+                        hooks::install(&repo, Agent::Claude)?;
+                        println!("Claude Code hooks installed. Review them with /hooks.");
+                    }
+                    println!("Keep groundtruth on the agent's PATH and start a fresh session.");
+                }
+                "" | "manual" => {}
+                _ => bail!("Expected codex, claude, both or manual"),
             }
             repo.start(None)?;
             println!("Baseline captured. Run groundtruth to monitor.");
         }
-        ["hook"] => claude::receive(&repo)?,
+        ["hook", "--codex"] => hooks::receive(&repo, Agent::Codex)?,
+        ["hook"] | ["hook", "--claude"] => hooks::receive(&repo, Agent::Claude)?,
         ["run", "--", ..] => return Ok(ExitCode::from(repo.test(&args[2..])? as u8)),
         ["summary"] | ["summary", _] => {
             let s = repo.latest()?;

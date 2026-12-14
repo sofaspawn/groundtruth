@@ -46,6 +46,11 @@ pub fn audit(session: Session, current: &Snapshot) -> Report {
         Verdict::Verified => 2,
     });
     Report {
+        provider: match session.agent.as_deref() {
+            Some(id) if id.starts_with("codex:") => "Codex",
+            Some(_) => "Claude Code",
+            None => "Manual",
+        },
         session: session.id,
         started: session.started,
         status,
