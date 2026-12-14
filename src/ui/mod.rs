@@ -1,4 +1,5 @@
 mod home;
+mod receipt;
 mod render;
 mod state;
 use crate::{inspect, repo::Repo};
@@ -64,10 +65,24 @@ pub fn run(repo: Repo) -> Result<()> {
             if event::poll(Duration::from_millis(100))? {
                 match event::read()? {
                     Event::Key(key) if key.kind != KeyEventKind::Release => {
-                        if !live {
+                        if !live && let Some(scroll) = browser.scroll {
+                            browser.scroll = match key.code {
+                                KeyCode::Up | KeyCode::Char('k') => Some(scroll.saturating_sub(1)),
+                                KeyCode::Down | KeyCode::Char('j') => {
+                                    Some(scroll.saturating_add(1))
+                                }
+                                KeyCode::PageUp => Some(scroll.saturating_sub(10)),
+                                KeyCode::PageDown => Some(scroll.saturating_add(10)),
+                                KeyCode::Esc => None,
+                                _ => Some(scroll),
+                            }
+                        } else if !live {
                             match key.code {
                                 KeyCode::Up | KeyCode::Char('k') => browser.move_by(-1),
                                 KeyCode::Down | KeyCode::Char('j') => browser.move_by(1),
+                                KeyCode::Enter if browser.selection.selected().is_some() => {
+                                    browser.scroll = Some(0)
+                                }
                                 KeyCode::Char('r') => {
                                     let _ = reload.try_send(());
                                 }

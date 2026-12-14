@@ -1,0 +1,87 @@
+use crate::history::Receipt;
+use ratatui::{
+    prelude::*,
+    widgets::{Block, Paragraph, Wrap},
+};
+
+pub fn draw(frame: &mut Frame, r: &Receipt, scroll: &mut u16) {
+    let [header, body, footer] = Layout::vertical([
+        Constraint::Length(2),
+        Constraint::Min(1),
+        Constraint::Length(1),
+    ])
+    .margin(1)
+    .areas(frame.area());
+    frame.render_widget(
+        Line::from(vec![
+            " ✓  RECEIPT ".on_cyan().black().bold(),
+            format!("   {}   ·   {}", r.provider, r.at).cyan(),
+        ]),
+        header,
+    );
+    let mut lines = vec![
+        Line::from("REQUEST").cyan().bold(),
+        Line::from(
+            r.prompt
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .chars()
+                .take(150)
+                .collect::<String>(),
+        ),
+        Line::default(),
+        Line::from("EXECUTION EVIDENCE").cyan().bold(),
+        Line::from(format!(
+            "{} shell commands   ·   {} nonzero exits",
+            r.commands, r.failures
+        )),
+    ];
+    if r.tests.is_empty() {
+        lines.push(Line::from("No recognized test results. Execution unknown.").yellow())
+    }
+    for test in &r.tests {
+        lines.push(Line::from(test.as_str()))
+    }
+    for path in &r.changes {
+        lines.push(Line::from(format!("File tool  ·  {path}")))
+    }
+    lines.push(
+        Line::from("Transcript only. File differences and test freshness are unknown.").yellow(),
+    );
+    if r.incomplete {
+        lines.push(Line::from("Partial record or missing final reply.").yellow())
+    }
+    let mut section = |title: &'static str, text: &str| {
+        lines.push(Line::default());
+        lines.push(Line::from(title).cyan().bold());
+        lines.extend(text.lines().map(|s| Line::from(s.to_owned())));
+    };
+    if let Some(plan) = r.updates.first() {
+        section("AGENT PLAN  /  first update", plan)
+    }
+    if !r.reply.is_empty() {
+        section("REPORTED DELIVERY  /  agent reply", &r.reply)
+    }
+    section("FULL PROMPT", &r.prompt);
+    if r.updates.len() > 1 {
+        section("PROGRESS UPDATES", &r.updates[1..].join("\n\n"))
+    }
+    let text = Paragraph::new(lines)
+        .wrap(Wrap { trim: true })
+        .block(Block::bordered().border_style(Style::new().dark_gray()));
+    let max = text
+        .line_count(body.width)
+        .saturating_sub(body.height.into())
+        .min(u16::MAX as usize) as u16;
+    *scroll = (*scroll).min(max);
+    frame.render_widget(text.scroll((*scroll, 0)), body);
+    frame.render_widget(
+        Line::from(format!(
+            " Esc  Prompts     ↑↓  Scroll     PgUp/Dn  Page     q  Quit     {}% ",
+            u32::from(*scroll) * 100 / u32::from(max.max(1))
+        ))
+        .cyan(),
+        footer,
+    );
+}

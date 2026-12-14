@@ -23,7 +23,8 @@ pub fn draw(frame: &mut Frame, project: &str) -> Rect {
         banner,
     );
     frame.render_widget(
-        Paragraph::new(" ↑↓  Select     r  Refresh     l  Live audit     q  Quit").cyan(),
+        Paragraph::new(" ↑↓ Select   Enter Receipt     r  Refresh     l  Live audit     q  Quit")
+            .cyan(),
         footer,
     );
     body
@@ -41,6 +42,7 @@ pub struct Browser {
     pub history: Option<History>,
     pub selection: ListState,
     pub rows: Rect,
+    pub scroll: Option<u16>,
 }
 
 impl Browser {
@@ -56,6 +58,14 @@ impl Browser {
     }
 
     pub fn draw(&mut self, frame: &mut Frame, project: &str) {
+        if let Some(scroll) = &mut self.scroll
+            && let Some(r) = self
+                .history
+                .as_ref()
+                .and_then(|h| h.receipts.get(self.selection.selected()?))
+        {
+            return super::receipt::draw(frame, r, scroll);
+        }
         let area = draw(frame, project);
         let Some(history) = &self.history else {
             return message(frame, area, "Reading local Codex and Claude Code history…");
