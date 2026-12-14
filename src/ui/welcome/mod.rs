@@ -167,3 +167,35 @@ impl Welcome {
         None
     }
 }
+
+impl Welcome {
+    fn launch(&mut self, job: Job) -> std::sync::mpsc::Receiver<anyhow::Result<Update>> {
+        self.busy = Some(match &job {
+            Job::Load => "Loading projects…",
+            Job::Open(_) => "Opening dashboard…",
+            Job::Check(_) => "Checking repository…",
+            Job::Save(..) => "Saving project…",
+            Job::Forget(_) => "Updating list…",
+        });
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(job.run());
+        });
+        receiver
+    }
+
+    fn click(&mut self, column: u16, row: u16) -> Option<Job> {
+        if self.page != Page::Projects
+            || self.row_height == 0
+            || !self
+                .rows
+                .contains(ratatui::layout::Position::new(column, row))
+        {
+            return None;
+        }
+        let index = self.list.offset() + usize::from((row - self.rows.y) / self.row_height);
+        let root = self.projects.roots.get(index)?.clone();
+        self.select(index);
+        Some(Job::Open(root))
+    }
+}
