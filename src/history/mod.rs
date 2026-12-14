@@ -126,7 +126,8 @@ pub fn load(repo: &Repo) -> History {
     attach_findings(repo, &mut history);
     for r in &mut history.receipts {
         compare_revisions(repo, r);
-        ledger::evaluate(repo, r)
+        ledger::evaluate(repo, r);
+        ledger::omissions(r)
     }
     history.receipts.sort_by(|a, b| b.at.cmp(&a.at));
     history

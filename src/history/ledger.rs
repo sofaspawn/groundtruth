@@ -313,3 +313,43 @@ fn check_tests(r: &Receipt, label: &str, result: &str, f: &mut Finding) {
         f.explanation = "Matching test summary and zero exit status.".into();
     }
 }
+
+// Absence of a path is reproducible. It does not imply concealment.
+pub(super) fn omissions(r: &mut Receipt) {
+    if r.reply.is_empty() {
+        return;
+    }
+    let mut missing = vec![];
+    for f in &mut r.findings {
+        if f.claim.is_some() {
+            continue;
+        }
+        if f.category == "Dependencies" {
+            f.title = "Dependency changes · no matching declaration".into();
+            f.explanation = "Review these changes against the task and the final reply.".into();
+        }
+        if f.category != "Files" {
+            continue;
+        }
+        let Some(path) = f.evidence.first().and_then(|e| e.path.as_ref()) else {
+            continue;
+        };
+        if !r.reply.contains(path) {
+            missing.push(Evidence {
+                path: Some(path.clone()),
+                detail: f.title.clone(),
+            });
+        } else {
+            f.explanation = "Path appears in the final reply.".into();
+        }
+    }
+    if !missing.is_empty() {
+        r.findings.push(Finding{
+            category:"Risks".into(),claim:None,verdict:Verdict::Unknown,
+            title:format!("{} changed paths absent from reply",missing.len()),
+            explanation:"Review these files for changes outside the requested scope.".into(),
+            evidence:missing,
+            limitation:"Exact path matching only. The agent may have summarized the work by feature. Other writers can contribute changes.".into()
+        })
+    }
+}
