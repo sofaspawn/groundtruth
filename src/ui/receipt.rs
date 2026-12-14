@@ -37,7 +37,7 @@ pub fn draw(frame: &mut Frame, r: &Receipt, scroll: &mut u16) {
             r.commands, r.failures
         )),
     ];
-    if r.tests.is_empty() {
+    if r.tests.is_empty() && r.findings.is_empty() {
         lines.push(Line::from("No recognized test results. Execution unknown.").yellow())
     }
     for test in &r.tests {
@@ -46,9 +46,24 @@ pub fn draw(frame: &mut Frame, r: &Receipt, scroll: &mut u16) {
     for path in &r.changes {
         lines.push(Line::from(format!("File tool  ·  {path}")))
     }
-    lines.push(
-        Line::from("Transcript only. File differences and test freshness are unknown.").yellow(),
-    );
+    if r.findings.is_empty() {
+        lines.push(
+            Line::from("Transcript only. File differences and test freshness are unknown.")
+                .yellow(),
+        );
+    } else {
+        lines.push(Line::default());
+        lines.push(Line::from("GROUNDTRUTH  /  at completion").cyan().bold());
+        for f in &r.findings {
+            let color = match f.verdict {
+                crate::model::Verdict::Verified => Color::Green,
+                crate::model::Verdict::Unknown => Color::Yellow,
+                crate::model::Verdict::Contradicted => Color::Red,
+            };
+            lines.push(Line::from(format!("{:?}  ·  {}", f.verdict, f.title)).fg(color));
+            lines.push(Line::from(f.explanation.as_str()));
+        }
+    }
     if r.incomplete {
         lines.push(Line::from("Partial record or missing final reply.").yellow())
     }
@@ -66,6 +81,21 @@ pub fn draw(frame: &mut Frame, r: &Receipt, scroll: &mut u16) {
     section("FULL PROMPT", &r.prompt);
     if r.updates.len() > 1 {
         section("PROGRESS UPDATES", &r.updates[1..].join("\n\n"))
+    }
+    for f in &r.findings {
+        lines.push(Line::default());
+        lines.push(
+            Line::from(format!("EVIDENCE  /  {}", f.title))
+                .cyan()
+                .bold(),
+        );
+        for e in &f.evidence {
+            if let Some(path) = &e.path {
+                lines.push(Line::from(path.as_str()).bold())
+            }
+            lines.extend(e.detail.lines().map(Line::from));
+        }
+        lines.push(Line::from(f.limitation.as_str()).yellow());
     }
     let text = Paragraph::new(lines)
         .wrap(Wrap { trim: true })
