@@ -90,6 +90,9 @@ impl Welcome {
     fn insert(&mut self, text: &str) {
         let value: String = text.chars().filter(|c| !c.is_control()).collect();
         self.pending_tab = false;
+        if self.cursor != self.input.len() {
+            self.completion.selected = None;
+        }
         self.input.insert_str(self.cursor, &value);
         self.cursor += value.len();
     }
@@ -106,6 +109,9 @@ impl Welcome {
     fn key(&mut self, key: KeyEvent) -> Option<Job> {
         use KeyCode::*;
         self.pending_tab = false;
+        if self.cursor != self.input.len() {
+            self.completion.selected = None;
+        }
         self.error = None;
         let index = self.list.selected().unwrap_or_default();
         match self.page {
@@ -134,7 +140,23 @@ impl Welcome {
                         self.complete()
                     }
                 }
-                Enter => return Some(Job::Check(self.input.clone())),
+                Up | Down
+                    if self.cursor == self.input.len() && !self.completion.matches.is_empty() =>
+                {
+                    let len = self.completion.matches.len();
+                    self.completion.selected = Some(match (self.completion.selected, key.code) {
+                        (None, Down) => 0,
+                        (None, _) => len - 1,
+                        (Some(i), Down) => (i + 1) % len,
+                        (Some(i), _) => (i + len - 1) % len,
+                    });
+                }
+                Enter => {
+                    if self.completion.selected.is_some() && self.cursor == self.input.len() {
+                        self.complete()
+                    }
+                    return Some(Job::Check(self.input.clone()));
+                }
                 Esc => self.page = Page::Projects,
                 Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                     self.input.clear();
@@ -251,6 +273,9 @@ impl Welcome {
                 self.completion.refresh(&self.input);
                 if self.pending_tab && !self.completion.loading() {
                     self.pending_tab = false;
+                    if self.cursor != self.input.len() {
+                        self.completion.selected = None;
+                    }
                     self.complete();
                     continue;
                 }
