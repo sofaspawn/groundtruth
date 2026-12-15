@@ -15,7 +15,12 @@ pub struct Repo {
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<String> {
-    let out = Command::new("git").current_dir(dir).args(args).output()?;
+    let out = Command::new("git")
+        .args(["-c", "core.fsmonitor=false"])
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .current_dir(dir)
+        .args(args)
+        .output()?;
     ensure!(
         out.status.success(),
         "git failed: {}",

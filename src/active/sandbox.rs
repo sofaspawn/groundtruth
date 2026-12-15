@@ -85,6 +85,10 @@ pub fn run(stage: &Path, args: &[&str], cancel: &AtomicBool, timeout: Duration) 
         .arg(stage)
         .args([
             "/work",
+            "--remount-ro",
+            "/",
+            "--remount-ro",
+            "/dev",
             "--chdir",
             "/work",
             "--setenv",
@@ -153,7 +157,21 @@ fn boundaries() {
             Duration::from_millis(ms),
         )
     };
-    let r=run("import os,subprocess; subprocess.run(['true'],check=True); assert not os.path.exists('/home'); assert not os.access('/work',os.W_OK); print(os.listdir('/sys/class/net') if os.path.exists('/sys/class/net') else 'isolated')",2000).unwrap();
+    let r = run(
+        r#"
+import os, socket, subprocess
+subprocess.run(['true'], check=True)
+assert not os.path.exists('/home')
+assert not os.access('/work',os.W_OK)
+assert not os.access('/',os.W_OK)
+assert not os.path.exists('/run')
+assert not os.getenv('USER')
+assert all(name == 'lo' for _, name in socket.if_nameindex())
+print('isolated')
+"#,
+        2000,
+    )
+    .unwrap();
     assert_eq!(
         r.status,
         Some(0),
@@ -162,5 +180,19 @@ fn boundaries() {
     );
     assert_eq!(r.stdout, b"isolated\n");
     assert!(run("while True: pass", 100).is_err());
+    let cancel = AtomicBool::new(false);
+    thread::scope(|s| {
+        s.spawn(|| {
+            thread::sleep(Duration::from_millis(100));
+            cancel.store(true, Ordering::Relaxed)
+        });
+        let result = super::sandbox::run(
+            dir.path(),
+            &["-c", "while True: pass"],
+            &cancel,
+            Duration::from_secs(2),
+        );
+        assert_eq!(result.err().unwrap().to_string(), "Cancelled");
+    });
     assert!(run("print('x'*70000)", 2000).is_err());
 }

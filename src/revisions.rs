@@ -10,6 +10,7 @@ use std::process::Command;
 
 pub fn git(repo: &Repo, args: &[&str]) -> Result<Vec<u8>> {
     let out = Command::new("git")
+        .args(["-c", "core.fsmonitor=false"])
         .env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_NO_REPLACE_OBJECTS", "1")
         .current_dir(&repo.root)
