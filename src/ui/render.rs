@@ -37,12 +37,13 @@ fn label(event: &EventKind) -> String {
 }
 
 pub fn draw(frame: &mut Frame, app: &mut App) {
-    let [header, body, footer] = Layout::vertical([
+    let [header, body, divider, footer] = Layout::vertical([
         Constraint::Length(3),
         Constraint::Min(1),
+        Constraint::Length(u16::from(frame.area().height >= 18)),
         Constraint::Length(1),
     ])
-    .areas(frame.area());
+    .areas(column(frame.area(), 96));
     let status = app.report.as_ref().map_or("Inspecting".into(), |r| {
         format!(
             "{}   ·   {}   ·   {} events   ·   {}",
@@ -53,9 +54,10 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         )
     });
     frame.render_widget(
-        Line::from(vec![brand(), format!("   {status}").cyan()]),
+        Line::from(vec![brand(), format!("   {status}").fg(MUTED)]),
         header,
     );
+    rule(frame, divider);
     frame.render_widget(
         if footer.width < 74 {
             keys(&[
@@ -89,7 +91,7 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     let totals = crate::model::Totals::count(&report.findings);
     frame.render_widget(
         Line::from(vec![
-            format!("  {} files   ", totals.files).cyan(),
+            format!("  {} files   ", totals.files).fg(MUTED),
             format!("{} verified   ", totals.verified).green(),
             format!("{} contradicted   ", totals.contradicted).red(),
             format!("{} unknown   ", totals.unknown).yellow(),
@@ -129,7 +131,7 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
                     let (label, color) = super::receipt::badge(f);
                     ListItem::new(Line::from(vec![
                         format!("{label:<16}").fg(color).bold(),
-                        format!("{:<15}", f.category).cyan(),
+                        format!("{:<15}", f.category).fg(MUTED),
                         f.title.clone().into(),
                         if f.category == "Tests" {
                             format!("  ·  {}", f.explanation).fg(color)
@@ -148,9 +150,9 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     };
     let list = List::new(items)
         .block(
-            Block::bordered()
+            Block::new()
+                .borders(ratatui::widgets::Borders::TOP)
                 .title(title)
-                .border_type(ratatui::widgets::BorderType::Rounded)
                 .border_style(Style::new().fg(EDGE)),
         )
         .highlight_symbol(" › ")
@@ -162,12 +164,12 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         let mut lines = vec![Line::from(f.explanation.as_str()).bold(), Line::default()];
         for e in &f.evidence {
             if let Some(path) = &e.path {
-                lines.push(Line::from(path.as_str()).cyan())
+                lines.push(Line::from(path.as_str()).fg(MUTED))
             }
             lines.extend(e.detail.lines().map(Line::from));
         }
         lines.push(Line::default());
-        lines.push(Line::from(f.limitation.as_str()).yellow());
+        lines.push(Line::from(f.limitation.as_str()).fg(MUTED));
         let width = usize::from(area.width.saturating_sub(2).max(1));
         let rows: usize = lines
             .iter()
@@ -175,7 +177,12 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
             .sum();
         app.scroll = app.scroll.min(rows.saturating_sub(1) as u16);
         let text = Paragraph::new(lines)
-            .block(Block::bordered().title(" Evidence & limits ").cyan())
+            .block(
+                Block::new()
+                    .borders(ratatui::widgets::Borders::TOP)
+                    .title(" Evidence & limits ")
+                    .fg(TEXT),
+            )
             .wrap(Wrap { trim: false })
             .scroll((app.scroll, 0));
         frame.render_widget(text, area);

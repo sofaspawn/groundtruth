@@ -5,18 +5,19 @@ use ratatui::{
 };
 
 pub fn draw(frame: &mut Frame, project: &str, installed: bool, monitor: &str) -> Rect {
-    let [banner, body, footer] = Layout::vertical([
+    let [banner, body, divider, footer] = Layout::vertical([
         Constraint::Length(6),
         Constraint::Min(1),
-        Constraint::Length(2),
+        Constraint::Length(u16::from(frame.area().height >= 18)),
+        Constraint::Length(1),
     ])
     .margin(1)
-    .areas(frame.area());
+    .areas(column(frame.area(), 96));
     frame.render_widget(
         Paragraph::new(vec![
-            Line::from(vec![brand(), "  /  ".fg(MUTED), project.white().bold()]),
+            Line::from(vec![brand(), "  /  ".fg(MUTED), project.fg(TEXT).bold()]),
             Line::default(),
-            Line::from(monitor).fg(ACCENT),
+            Line::from(monitor).fg(MUTED),
             if installed {
                 Line::from("  Hooks saved · Review /hooks and start a new agent session.").yellow()
             } else {
@@ -31,6 +32,7 @@ pub fn draw(frame: &mut Frame, project: &str, installed: bool, monitor: &str) ->
         ]),
         banner,
     );
+    rule(frame, divider);
     frame.render_widget(
         if footer.width < 68 {
             keys(&[
@@ -55,7 +57,10 @@ pub fn draw(frame: &mut Frame, project: &str, installed: bool, monitor: &str) ->
 }
 
 pub fn message(frame: &mut Frame, area: Rect, text: &str) {
-    frame.render_widget(Paragraph::new(text).wrap(Wrap { trim: false }).gray(), area);
+    frame.render_widget(
+        Paragraph::new(text).wrap(Wrap { trim: false }).fg(MUTED),
+        area,
+    );
 }
 
 use crate::history::History;
@@ -107,18 +112,18 @@ impl Browser {
             " Claim ledgers   ·   {} prompts   ·   newest first ",
             history.receipts.len()
         );
-        let block = Block::bordered()
-            .title(title.fg(ACCENT).bold())
-            .border_type(ratatui::widgets::BorderType::Rounded)
+        let block = Block::new()
+            .borders(ratatui::widgets::Borders::TOP)
+            .title(title.fg(TEXT).bold())
             .border_style(Style::new().fg(EDGE));
         self.rows = block.inner(area);
         let items = history.receipts.iter().map(|r| {
             let when = r.at.chars().take(16).collect::<String>().replace('T', " ");
             let zone = if r.at.ends_with('Z') { " UTC" } else { "" };
             let n = &r.totals;
-            let mut metrics = vec![r.provider.cyan(), format!("  {when}{zone}  ").gray()];
+            let mut metrics = vec![r.provider.fg(ACCENT), format!("  {when}{zone}  ").fg(MUTED)];
             if n.verified + n.contradicted + n.unknown == 0 {
-                metrics.push("No recognized claims".gray())
+                metrics.push("No recognized claims".fg(MUTED))
             } else {
                 metrics.extend([
                     format!("✓ {} ", n.verified).green(),
@@ -138,7 +143,7 @@ impl Browser {
                     area.width.saturating_sub(7).into(),
                 ))
                 .bold()
-                .white(),
+                .fg(TEXT),
                 Line::from(metrics),
                 Line::default(),
             ])
@@ -147,7 +152,7 @@ impl Browser {
             List::new(items)
                 .block(block)
                 .highlight_symbol(" › ")
-                .highlight_style(Style::new().bg(FOCUS)),
+                .highlight_style(Style::new().fg(ACCENT).bold()),
             area,
             &mut self.selection,
         );
