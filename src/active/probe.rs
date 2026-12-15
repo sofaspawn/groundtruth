@@ -6,6 +6,7 @@ pub enum Probe {
     Output(String, String),
     Tests(String),
     Path(String),
+    Contains(String, String),
     Welcome,
     Unsupported,
 }
@@ -25,6 +26,17 @@ fn safe(name: &str) -> bool {
 impl Probe {
     pub fn from_text(text: &str) -> Self {
         let text = text.trim_end_matches('.');
+        if let Some((path, quoted)) = text
+            .strip_prefix("File ")
+            .and_then(|s| s.split_once(" contains "))
+            && safe(path)
+            && let Ok(value) = serde_json::from_str::<String>(quoted)
+            && !value.is_empty()
+            && value.len() <= 200
+            && !value.contains(char::is_control)
+        {
+            return Self::Contains(path.into(), value);
+        }
         if let Some(rest) = text.strip_prefix("python3 ")
             && let Some((path, quoted)) = rest.split_once(" prints ")
             && safe(path)
@@ -80,6 +92,7 @@ impl Probe {
         match self {
             Self::Output(p, _) => format!("python3 -I -B {p}"),
             Self::Tests(p) => format!("python3 -I -B -m unittest discover -s . -p '{p}'"),
+            Self::Contains(p, _) => format!("Read source · {p}"),
             Self::Path(p) => format!("Snapshot lookup · {p}"),
             Self::Welcome => "groundtruth verify --demo".into(),
             Self::Unsupported => "No permitted probe".into(),
@@ -106,16 +119,38 @@ impl Probe {
                     (Verdict::Unknown, "No entry. Ignored paths excluded.".into())
                 }
             }
+            #[cfg(target_os = "linux")]
+            Self::Contains(p, needle) => {
+                f.basis.kind = "static analysis".into();
+                f.title = format!("Current source · {p} contains {needle:?}");
+                let state = snap
+                    .get(p)
+                    .ok_or_else(|| anyhow::anyhow!("Source unavailable"))?;
+                let bytes = source::read(&std::fs::File::open(&repo.root)?, p, state)?;
+                let text = std::str::from_utf8(&bytes)?;
+                match text.lines().position(|line| line.contains(needle)) {
+                    Some(n) => (
+                        Verdict::Verified,
+                        format!("{p}:{} · {}", n + 1, state.digest),
+                    ),
+                    None => (
+                        Verdict::Contradicted,
+                        format!("No match in {p} · {}", state.digest),
+                    ),
+                }
+            }
+            #[cfg(target_os = "linux")]
             Self::Output(p, e) => {
                 f.title = format!("Current stdout · python3 {p} prints {e:?}");
                 python::check(&repo.root, &snap, Some((p, e)), "", cancel)?
             }
+            #[cfg(target_os = "linux")]
             Self::Tests(pattern) => {
                 f.title = format!("Current unittest report · {pattern}");
                 f.basis.kind = "test report".into();
                 python::check(&repo.root, &snap, None, pattern, cancel)?
             }
-            _ => unreachable!(),
+            _ => anyhow::bail!("No compatible runtime"),
         };
         f.evidence.push(Evidence { path: None, detail });
         ensure!(
@@ -123,7 +158,7 @@ impl Probe {
             "Stale result · repository changed during verification"
         );
         f.verdict = verdict;
-        f.explanation=match self{Self::Tests(_)=>"Only the reported run is established. Test code can fabricate output.",Self::Path(_)=>"Current snapshot membership only.",_=>"Exact UTF-8 stdout comparison, allowing one trailing newline. Only the named script was staged."}.into();
+        f.explanation=match self{Self::Contains(..)=>"Literal UTF-8 match only. Comments can match.", Self::Tests(_)=>"Only the reported run is established. Test code can fabricate output.",Self::Path(_)=>"Current snapshot membership only.",_=>"Exact UTF-8 stdout comparison, allowing one trailing newline. Only the named script was staged."}.into();
         Ok(())
     }
     pub fn execute(&self, repo: &Repo, subject: &str, cancel: &AtomicBool) -> Finding {

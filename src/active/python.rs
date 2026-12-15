@@ -1,10 +1,8 @@
 //! Stage only regular Python source, never the worktree or Git metadata.
 use super::*;
-use rustix::fs::{Mode, OFlags, ResolveFlags, openat2};
+
 use std::{
     fs::{self, File},
-    io::Read,
-    os::unix::fs::MetadataExt,
     path::Path,
 };
 
@@ -21,30 +19,9 @@ fn stage(root: &Path, snapshot: &Snapshot, dest: &Path, script: Option<&str>) ->
         }
         count += 1;
         ensure!(count <= 256, "Too many source files");
-        let file = File::from(openat2(
-            &dir,
-            name.as_str(),
-            OFlags::RDONLY | OFlags::NONBLOCK,
-            Mode::empty(),
-            ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS | ResolveFlags::NO_XDEV,
-        )?);
-        let meta = file.metadata()?;
-        ensure!(meta.is_file() && meta.nlink() == 1, "Unsupported file");
-        let mut bytes = vec![];
-        file.take(1024 * 1024 + 1).read_to_end(&mut bytes)?;
+        let bytes = source::read(&dir, name, state)?;
         total += bytes.len();
-        ensure!(
-            bytes.len() <= 1024 * 1024 && total <= 8 * 1024 * 1024,
-            "Source exceeds staging budget"
-        );
-        let mut hash = Sha256::new();
-        hash.update(b"file");
-        hash.update([u8::from(meta.mode() & 0o111 != 0)]);
-        hash.update(&bytes);
-        ensure!(
-            format!("{:x}", hash.finalize()) == state.digest,
-            "Source changed during staging"
-        );
+        ensure!(total <= 8 * 1024 * 1024, "Source exceeds staging budget");
         let target = dest.join(name);
         fs::create_dir_all(target.parent().unwrap())?;
         fs::write(target, bytes)?;

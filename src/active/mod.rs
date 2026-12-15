@@ -2,13 +2,23 @@ mod record;
 pub use record::*;
 mod probe;
 pub use probe::Probe;
+#[cfg(target_os = "linux")]
 mod python;
+#[cfg(target_os = "linux")]
 mod sandbox;
+#[cfg(target_os = "linux")]
+mod source;
 use crate::model::*;
 use anyhow::{Result, ensure};
 use sha2::{Digest, Sha256};
 use std::{sync::atomic::AtomicBool, time::Duration};
 
+#[cfg(not(target_os = "linux"))]
+pub fn welcome(_: &AtomicBool) -> Result<Finding> {
+    anyhow::bail!("Active execution requires Linux namespaces")
+}
+
+#[cfg(target_os = "linux")]
 pub fn welcome(cancel: &AtomicBool) -> Result<Finding> {
     let stage = tempfile::tempdir()?;
     let app = stage.path().join("app");

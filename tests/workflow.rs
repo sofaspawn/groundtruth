@@ -357,3 +357,23 @@ fn stale_stop_does_not_supply_current_claims() {
     }
     assert!(!p.audit().to_string().contains("wrong.rs"));
 }
+#[test]
+#[cfg(target_os = "linux")]
+fn source_contracts_are_exact_and_skip_links() {
+    let p = Project::new();
+    p.write("index.js", "// hello\nexport const answer = 42;");
+    std::os::unix::fs::symlink("index.js", p.0.path().join("shortcut")).unwrap();
+    for (path, needle, want) in [
+        ("index.js", "answer", "Verified"),
+        ("index.js", "43", "Contradicted"),
+        ("shortcut", "answer", "Unknown"),
+    ] {
+        let output = p.ok(&[
+            "verify",
+            "--check",
+            &format!("File {path} contains \"{needle}\""),
+        ]);
+        let f: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(f["verdict"], want);
+    }
+}

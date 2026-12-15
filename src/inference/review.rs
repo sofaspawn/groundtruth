@@ -9,7 +9,7 @@ pub fn reviews(plan: &Plan, usage: &Usage, prompt: &str, reply: &str) -> Vec<Fin
  let exact=source.lines().any(|s|s.trim().trim_start_matches("- ").trim_end_matches('.')==p.quote.trim_end_matches('.'));
  let action=match (&p.strategy,Probe::from_text(&p.quote)){
  (Strategy::Welcome,_) if p.origin!=Origin::Inferred=>Probe::Welcome,
- (Strategy::InspectPath,path@Probe::Path(_)) if exact && p.origin!=Origin::Inferred=>path,
+ (Strategy::InspectPath,path@(Probe::Path(_)|Probe::Contains(..))) if exact && p.origin!=Origin::Inferred=>path,
  (Strategy::PythonOutput,case@Probe::Output(..)) if exact && p.origin==Origin::Prompt=>case,
  (Strategy::PythonTests,tests@Probe::Tests(_)) if exact && p.origin==Origin::Prompt=>tests,
  _=>Probe::Unsupported
