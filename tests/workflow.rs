@@ -344,3 +344,16 @@ fn static_changes_are_review_signals_only() {
     assert_eq!(flags.len(), 2);
     assert!(flags.iter().all(|f| f["verdict"] == "Unknown"));
 }
+
+#[test]
+fn stale_stop_does_not_supply_current_claims() {
+    let p = Project::new();
+    for (phase, turn) in [
+        ("SessionStart", "a"),
+        ("UserPromptSubmit", "b"),
+        ("Stop", "a"),
+    ] {
+        p.hook(json!({"session_id":"s","turn_id":turn,"hook_event_name":phase,"prompt":"Add b.rs","last_assistant_message":"Modified wrong.rs"}));
+    }
+    assert!(!p.audit().to_string().contains("wrong.rs"));
+}

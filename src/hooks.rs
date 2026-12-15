@@ -153,9 +153,10 @@ pub fn receive(repo: &Repo, provider: Agent) -> Result<()> {
         },
         _ => return Ok(()),
     };
-    repo.record(&s.id, event)?;
-    if phase == "Stop" {
-        crate::turn::finish(repo, &s.id, input["turn_id"].as_str().unwrap_or_default())?;
-    }
-    Ok(())
+    crate::turn::hook(
+        repo,
+        &s.id,
+        input["turn_id"].as_str().unwrap_or_default(),
+        event,
+    )
 }
