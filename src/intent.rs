@@ -58,7 +58,7 @@ pub fn extract(prompt: &str) -> Vec<Requirement> {
             ]
             .iter()
             .any(|p| lower.starts_with(p))
-                || [" must ", " should ", " prints ", " returns "]
+                || [" must ", " should ", " prints ", " returns ", " exists"]
                     .iter()
                     .any(|p| lower.contains(p)))
                 && seen.insert(lower)

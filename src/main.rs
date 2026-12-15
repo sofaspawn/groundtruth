@@ -27,6 +27,7 @@ use std::{
 };
 
 const HELP: &str = "groundtruth                 Open the project selector
+groundtruth verify --check 'python3 app.py prints \"hello\"'
 groundtruth verify --demo   Exercise the running welcome flow in isolation
 groundtruth plan --last ollama|openai|anthropic MODEL [--allow-network]
 groundtruth history --json  Print local ledgers including prompts and replies
@@ -72,6 +73,10 @@ fn main() -> Result<ExitCode> {
     }
     let repo = Repo::open(Path::new("."))?;
     match words.as_slice() {
+        ["verify", "--check", text] => {
+            let f = active::Probe::from_text(text).execute(&repo, text, &Default::default());
+            println!("{}", serde_json::to_string_pretty(&f)?);
+        }
         ["plan", "--last", provider, model]
         | ["plan", "--last", provider, model, "--allow-network"] => {
             let history = history::load(&repo);

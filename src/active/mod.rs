@@ -1,3 +1,5 @@
+mod probe;
+pub use probe::Probe;
 mod python;
 mod sandbox;
 use crate::model::*;
