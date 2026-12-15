@@ -125,3 +125,35 @@ fn decode(client: &Client, v: &Value) -> Result<(String, Usage)> {
         },
     ))
 }
+
+#[test]
+fn provider_envelopes_and_network_gate() {
+    for (provider, response) in [
+        (
+            "openai",
+            json!({"choices":[{"message":{"content":"plan"}}],"usage":{"prompt_tokens":3,"completion_tokens":4}}),
+        ),
+        (
+            "anthropic",
+            json!({"content":[{"text":"plan"}],"usage":{"input_tokens":3,"output_tokens":4}}),
+        ),
+        (
+            "ollama",
+            json!({"message":{"content":"plan"},"prompt_eval_count":3,"eval_count":4}),
+        ),
+    ] {
+        let client = Client {
+            provider,
+            model: "test",
+            network: false,
+        };
+        let (text, usage) = decode(&client, &response).unwrap();
+        assert_eq!(
+            (text.as_str(), usage.input, usage.output),
+            ("plan", Some(3), Some(4))
+        );
+        if provider != "ollama" {
+            assert!(client.request(Value::Null, Value::Null).is_err())
+        }
+    }
+}

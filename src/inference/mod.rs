@@ -138,14 +138,34 @@ fn rejects_fake_quotes_commands_and_verdicts() {
 }
 
 pub fn unresolved(r: &crate::history::Receipt) -> (String, String) {
+    use crate::{active::Probe, model::Verdict};
     let filter = |s: &str| {
-        crate::markdown::lines(s)
+        let body = s.split("<t3_context").next().unwrap_or_default();
+        crate::markdown::lines(body)
             .filter_map(|(_, line)| {
                 let normalized = line.trim_matches(['-', '*', ' ', '.']);
-                if r.findings.iter().any(|f| {
-                    f.verdict != crate::model::Verdict::Unknown
-                        && f.title.eq_ignore_ascii_case(normalized)
-                }) {
+                if Probe::from_text(normalized) != Probe::Unsupported {
+                    return None;
+                }
+                let claims = crate::claims::extract(normalized);
+                let settled = !claims.is_empty()
+                    && claims.iter().all(|claim| {
+                        r.findings.iter().any(|f| {
+                            f.claim.as_ref() == Some(claim) && f.verdict != Verdict::Unknown
+                        })
+                    });
+                if settled
+                    || r.findings.iter().any(|f| {
+                        f.verdict != Verdict::Unknown
+                            && (f.title.eq_ignore_ascii_case(normalized)
+                                || f.evidence.iter().any(|e| {
+                                    e.path
+                                        .as_deref()
+                                        .is_some_and(|p| p.starts_with("Final reply"))
+                                        && e.detail == line
+                                }))
+                    })
+                {
                     None
                 } else {
                     Some(line)
@@ -155,4 +175,13 @@ pub fn unresolved(r: &crate::history::Receipt) -> (String, String) {
             .join("\n")
     };
     (filter(&r.prompt), filter(&r.reply))
+}
+
+#[test]
+fn never_plan_supported_contracts() {
+    let r = crate::history::Receipt {
+        prompt: "python3 app.py prints \"hello\"".into(),
+        ..Default::default()
+    };
+    assert_eq!(unresolved(&r), (String::new(), String::new()));
 }
