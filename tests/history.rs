@@ -292,3 +292,85 @@ fn only_assertions_enter_the_ledger() {
     let r = history(root);
     assert_eq!(r[0]["totals"]["unknown"], 3, "{}", r[0]["findings"]);
 }
+
+#[test]
+fn evaluate_ledger_corpus() {
+    let dir = project();
+    let root = dir.path();
+    let cases: Vec<Value> = serde_json::from_str(include_str!("fixtures/ledger.json")).unwrap();
+    for (i, c) in cases.iter().enumerate() {
+        let mut rows = vec![
+            json!({"type":"session_meta","payload":{"cwd":root,"id":i.to_string()}}),
+            json!({"payload":{"type":"user_message","message":"Task"}}),
+        ];
+        if let Some(run) = c["run"].as_array() {
+            rows.push(command(
+                "pytest",
+                run[0].as_str().unwrap(),
+                run[1].as_i64().unwrap() as i32,
+            ))
+        }
+        rows.push(json!({"payload":{"type":"task_complete","last_agent_message":c["reply"]}}));
+        transcript(root, &format!("codex/sessions/{i}.jsonl"), &rows)
+    }
+    let start = std::time::Instant::now();
+    let actual = history(root);
+    let elapsed = start.elapsed();
+    let (mut tp, mut fp, mut missed, mut decided, mut errors) = (0, 0, 0, 0, 0);
+    assert_eq!(actual.as_array().unwrap().len(), cases.len());
+    for r in actual.as_array().unwrap() {
+        let idx = r["session"].as_str().unwrap().parse::<usize>().unwrap();
+        let mut expected = cases[idx]["expect"].as_array().unwrap().clone();
+        for f in r["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|f| !f["claim"].is_null())
+        {
+            if let Some(i) = expected.iter().position(|x| x[0] == f["title"]) {
+                tp += 1;
+                decided += usize::from(f["verdict"] != "Unknown");
+                errors += usize::from(expected.remove(i)[1] != f["verdict"]);
+            } else {
+                fp += 1;
+                eprintln!("unexpected {idx} {f}")
+            }
+        }
+        missed += expected.len();
+    }
+    println!(
+        "{}",
+        json!({"turns":cases.len(),"precision":tp as f64/(tp+fp) as f64,"false_positives":fp,"false_negatives":missed,"incorrect_verdicts":errors,"coverage":decided as f64/(tp+missed) as f64,"elapsed_us":elapsed.as_micros(),"inference_calls":0,"inference_cost_usd":0})
+    );
+    assert_eq!((fp, missed, errors), (0, 0, 0))
+}
+
+#[test]
+#[ignore = "requires Linux user namespaces and bubblewrap"]
+fn active_evidence_survives_reload_without_rewriting_history() {
+    let dir = project();
+    let root = dir.path();
+    fs::write(root.join("app.py"), "print('wrong')").unwrap();
+    transcript(
+        root,
+        "codex/sessions/demo.jsonl",
+        &[
+            json!({"type":"session_meta","payload":{"cwd":root,"id":"s"}}),
+            json!({"payload":{"type":"user_message","message":"python3 app.py prints \"hello\""}}),
+            json!({"payload":{"type":"task_complete","last_agent_message":"Implementation is complete."}}),
+        ],
+    );
+    run(root, &["verify", "--last"], Value::Null);
+    let r = history(root);
+    let rows = r[0]["findings"].as_array().unwrap();
+    assert!(
+        rows.iter()
+            .any(|f| f["category"] == "Active" && f["verdict"] == "Contradicted"),
+        "{rows:?}"
+    );
+    assert!(
+        rows.iter()
+            .any(|f| f["category"] == "Requirements" && f["verdict"] == "Unknown")
+    );
+    assert_eq!(r[0]["totals"]["verified"], 0);
+}

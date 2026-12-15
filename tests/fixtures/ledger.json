@@ -1,0 +1,14 @@
+[
+ {"reply":"| Key | Action |\n|---|---|\n|j|Next|\n|k|Previous|","expect":[]},
+ {"reply":"## Shortcuts\n- Press Enter\n- Added x.rs\n## Commit history\n- Updated y.rs","expect":[]},
+ {"reply":"```rust\nAdded bogus.rs\n```\n> Tests passed\nTry cargo test.\nLooks beautiful.","expect":[]},
+ {"reply":"Modified src/lib.rs and updated src/main.rs.\nEdited src/main.rs","expect":[["Modified src/lib.rs","Unknown"],["updated src/main.rs","Unknown"]]},
+ {"reply":"Tests passed","run":["2 passed in 0.1s",0],"expect":[["Tests passed","Verified"]]},
+ {"reply":"All tests passed","run":["2 passed in 0.1s",0],"expect":[["All tests passed","Unknown"]]},
+ {"reply":"Tests passed","run":["1 failed in 0.1s",1],"expect":[["Tests passed","Contradicted"]]},
+ {"reply":"| Check | Result |\n|---|---|\n| Python tests | 9 passed |","run":["3 passed in 0.1s",0],"expect":[["pytest · 9 passed","Contradicted"]]},
+ {"reply":"Tests passed","expect":[["Tests passed","Unknown"]]},
+ {"reply":"The selector displays a logo and project names.","expect":[["The selector displays a logo and project names","Unknown"]]},
+ {"reply":"I did not run tests.\nIf tests passed, ship it.\n## Usage\nRun cargo test","expect":[]},
+ {"reply":"No dependency changes.\nDependencies unchanged.","expect":[["No dependency changes","Unknown"]]}
+]
