@@ -132,6 +132,7 @@ pub fn load(repo: &Repo) -> History {
         ledger::omissions(r);
         ledger::run_rows(r);
         crate::intent::append(&mut r.findings, &crate::intent::extract(&r.prompt), None);
+        crate::intent::report_gaps(&mut r.findings, &r.reply);
         let source = format!("{} · {} · {} · {}", r.provider, r.session, r.turn, r.at);
         for f in &mut r.findings {
             if f.basis.method.is_empty() {

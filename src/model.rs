@@ -171,6 +171,8 @@ impl Finding {
     }
     pub fn review(&self) -> bool {
         matches!(self.category.as_str(), "Risks" | "Gaps")
+            || (self.category == "Requirements"
+                && self.explanation.starts_with("Possibly unreported"))
             || (self.category == "Dependencies" && self.claim.is_none())
             || (self.category == "Tests"
                 && (self.explanation.starts_with("Stale")

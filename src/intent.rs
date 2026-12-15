@@ -116,6 +116,27 @@ pub fn append(
             limitation: "Explicit request. An absent report does not establish noncompliance."
                 .into(),
         };
+        if let Some((before, after)) = pair
+            && let Some((_, path)) = req.text.split_once(' ')
+            && req.text.to_ascii_lowercase().starts_with("preserve ")
+            && let Some(old) = before.get(path.trim_matches('`'))
+        {
+            let now = after.get(path.trim_matches('`'));
+            f.verdict = if now.is_some_and(|s| s.digest == old.digest) {
+                Verdict::Verified
+            } else {
+                Verdict::Unknown
+            };
+            f.explanation="Preservation check compares content and mode. Edits may still preserve intended behavior.".into();
+            f.evidence.push(Evidence {
+                path: Some(path.into()),
+                detail: format!(
+                    "{} → {}",
+                    old.digest,
+                    now.map_or("absent", |v| v.digest.as_str())
+                ),
+            });
+        }
         if let (Some((before, after)), Some(op)) = (pair, operation(&req.text)) {
             let (path, ok) = match &op {
                 Claim::Added(p) => (p, !before.contains_key(p) && after.contains_key(p)),
@@ -158,4 +179,45 @@ fn explicit_only() {
     let mut out = vec![];
     append(&mut out, &req, None);
     assert!(out.iter().all(|f| f.verdict == Verdict::Unknown));
+}
+
+/// Missing words are an omission signal only, never a failed requirement.
+pub fn report_gaps(out: &mut [Finding], reply: &str) {
+    if reply.is_empty() {
+        return;
+    }
+    let reply = reply.to_lowercase();
+    for f in out.iter_mut().filter(|f| f.category == "Requirements") {
+        let text = f.title.to_lowercase();
+        let words: Vec<_> = text
+            .split_whitespace()
+            .skip(1)
+            .map(|s| s.trim_matches(|c: char| !c.is_alphanumeric()))
+            .filter(|s| {
+                s.len() >= 4
+                    && !matches!(
+                        *s,
+                        "must"
+                            | "should"
+                            | "with"
+                            | "that"
+                            | "from"
+                            | "when"
+                            | "this"
+                            | "have"
+                            | "only"
+                    )
+            })
+            .collect();
+        if !words.is_empty() && !words.iter().any(|w| reply.contains(w)) {
+            f.evidence.push(Evidence {
+                path: Some("Final reply".into()),
+                detail: format!(
+                    "No literal mention of {}. Paraphrases may be missed.",
+                    words.join(", ")
+                ),
+            });
+            f.explanation = format!("Possibly unreported · {}", f.explanation);
+        }
+    }
 }
