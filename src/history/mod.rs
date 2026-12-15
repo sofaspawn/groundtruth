@@ -139,6 +139,7 @@ pub fn load(repo: &Repo) -> History {
             }
             f.basis.source = source.clone();
         }
+        crate::active::load(repo, r);
         r.totals = crate::model::Totals::count(&r.findings)
     }
     history.receipts.sort_by(|a, b| b.at.cmp(&a.at));

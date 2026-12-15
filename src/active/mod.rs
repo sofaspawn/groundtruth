@@ -1,3 +1,5 @@
+mod record;
+pub use record::*;
 mod probe;
 pub use probe::Probe;
 mod python;

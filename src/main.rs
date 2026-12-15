@@ -27,6 +27,7 @@ use std::{
 };
 
 const HELP: &str = "groundtruth                 Open the project selector
+groundtruth verify --last    Run up to four supported checks on the current tree
 groundtruth verify --check 'python3 app.py prints \"hello\"'
 groundtruth verify --demo   Exercise the running welcome flow in isolation
 groundtruth plan --last ollama|openai|anthropic MODEL [--allow-network]
@@ -73,8 +74,32 @@ fn main() -> Result<ExitCode> {
     }
     let repo = Repo::open(Path::new("."))?;
     match words.as_slice() {
+        ["verify", "--last"] => {
+            let h = history::load(&repo);
+            let r = h
+                .receipts
+                .first()
+                .ok_or_else(|| anyhow::anyhow!("No recorded turn"))?;
+            let mut results = vec![];
+            for (f, p) in active::targets(r).take(4) {
+                results.push(active::record(
+                    &repo,
+                    &active::identity(r),
+                    &f.title,
+                    &p,
+                    &Default::default(),
+                )?)
+            }
+            println!("{}", serde_json::to_string_pretty(&results)?);
+        }
         ["verify", "--check", text] => {
-            let f = active::Probe::from_text(text).execute(&repo, text, &Default::default());
+            let f = active::record(
+                &repo,
+                "manual",
+                text,
+                &active::Probe::from_text(text),
+                &Default::default(),
+            )?;
             println!("{}", serde_json::to_string_pretty(&f)?);
         }
         ["plan", "--last", provider, model]
