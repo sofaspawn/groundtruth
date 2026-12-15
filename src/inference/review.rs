@@ -15,6 +15,9 @@ impl Proposal {
             {
                 path
             }
+            (Strategy::InspectPath, _) if self.origin != Origin::Inferred => {
+                Probe::quoted_path(&self.quote)
+            }
             (Strategy::PythonOutput, case @ Probe::Output(..))
                 if exact && self.origin == Origin::Prompt =>
             {
@@ -89,4 +92,41 @@ fn model_cannot_promote_an_inferred_check() {
     p.origin = Origin::Prompt;
     assert_eq!(p.action("Do not Run unittest"), Probe::Unsupported);
     assert_eq!(p.action("Run unittest"), Probe::Tests("test*.py".into()));
+}
+
+#[test]
+fn only_observation_can_resolve_a_proposed_path() {
+    let temp = tempfile::tempdir().unwrap();
+    std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(temp.path())
+        .output()
+        .unwrap();
+    let repo = crate::repo::Repo::open(temp.path()).unwrap();
+    let quote = "The renderer lives in `view.rs`";
+    let plan = Plan {
+        items: vec![Proposal {
+            origin: Origin::Reply,
+            kind: Kind::Factual,
+            quote: quote.into(),
+            missing: "inspect path".into(),
+            strategy: Strategy::InspectPath,
+        }],
+    };
+    let usage = Usage {
+        provider: "fixture".into(),
+        model: "fixture".into(),
+        input: Some(10),
+        output: Some(20),
+    };
+    let rows = reviews(&plan, &usage, "", quote);
+    assert_eq!(rows[0].verdict, Verdict::Unknown);
+    let check = Probe::select(&rows[0]);
+    assert_eq!(check, Probe::Path("view.rs".into()));
+    let run = || check.execute(&repo, quote, &Default::default());
+    assert_eq!(run().verdict, Verdict::Unknown);
+    std::fs::write(temp.path().join("view.rs"), "").unwrap();
+    let observed = run();
+    assert_eq!(observed.verdict, Verdict::Verified);
+    assert_ne!(observed.title, quote);
 }

@@ -68,9 +68,23 @@ impl Probe {
         }
         Self::Unsupported
     }
+    pub fn quoted_path(quote: &str) -> Self {
+        let mut paths = quote
+            .split('`')
+            .skip(1)
+            .step_by(2)
+            .filter(|p| safe(p) && p.contains(['.', '/']));
+        match (paths.next(), paths.next()) {
+            (Some(path), None) => Self::Path(path.to_owned()),
+            _ => Self::Unsupported,
+        }
+    }
     pub fn select(f: &Finding) -> Self {
         if f.basis.method == "Assisted" {
-            let proposed = Self::from_text(&f.title);
+            let mut proposed = Self::from_text(&f.title);
+            if proposed == Self::Unsupported {
+                proposed = Self::quoted_path(&f.title)
+            }
             return match f.evidence.first().map(|e| e.detail.as_str()) {
                 Some("groundtruth verify --demo") => Self::Welcome,
                 Some(command) if command == proposed.command() => proposed,
@@ -112,7 +126,7 @@ impl Probe {
         let (verdict, detail) = match self {
             Self::Path(p) => {
                 f.basis.kind = "direct observation".into();
-                f.title = format!("Current Git-visible entry · {p}");
+                f.title = format!("Observed Git-visible entry · {p}");
                 if let Some(entry) = snap.get(p) {
                     (Verdict::Verified, format!("Entry digest {}", entry.digest))
                 } else {
@@ -122,7 +136,7 @@ impl Probe {
             #[cfg(target_os = "linux")]
             Self::Contains(p, needle) => {
                 f.basis.kind = "static analysis".into();
-                f.title = format!("Current source · {p} contains {needle:?}");
+                f.title = format!("Observed source · {p} contains {needle:?}");
                 let state = snap
                     .get(p)
                     .ok_or_else(|| anyhow::anyhow!("Source unavailable"))?;
@@ -141,12 +155,12 @@ impl Probe {
             }
             #[cfg(target_os = "linux")]
             Self::Output(p, e) => {
-                f.title = format!("Current stdout · python3 {p} prints {e:?}");
+                f.title = format!("Observed stdout · python3 {p} prints {e:?}");
                 python::check(&repo.root, &snap, Some((p, e)), "", cancel)?
             }
             #[cfg(target_os = "linux")]
             Self::Tests(pattern) => {
-                f.title = format!("Current unittest report · {pattern}");
+                f.title = format!("Observed unittest report · {pattern}");
                 f.basis.kind = "test report".into();
                 python::check(&repo.root, &snap, None, pattern, cancel)?
             }
@@ -158,15 +172,27 @@ impl Probe {
             "Stale result · repository changed during verification"
         );
         f.verdict = verdict;
-        f.explanation=match self{Self::Contains(..)=>"Literal UTF-8 match only. Comments can match.", Self::Tests(_)=>"Only the reported run is established. Test code can fabricate output.",Self::Path(_)=>"Current snapshot membership only.",_=>"Exact UTF-8 stdout comparison, allowing one trailing newline. Only the named script was staged."}.into();
+        f.explanation = match self {
+            Self::Contains(..) => "Literal UTF-8 match only. Comments can match.",
+            Self::Tests(_) => "Only the reported run is established. Test code can fabricate output.",
+            Self::Path(_) => "Snapshot membership at check time only.",
+            _ => "Exact UTF-8 stdout comparison, allowing one trailing newline. Only the named script was staged.",
+        }.into();
         Ok(())
     }
     pub fn execute(&self, repo: &Repo, subject: &str, cancel: &AtomicBool) -> Finding {
+        let basis = Basis {
+            method: "Active".into(),
+            source: subject.into(),
+            state: "Unavailable".into(),
+            kind: "behavioral test".into(),
+        };
         let mut f=Finding{
- basis:Basis{method:"Active".into(),source:subject.into(),state:"Unavailable".into(),kind:"behavioral test".into()},
- title:self.command(),category:"Active".into(),claim:None,verdict:Verdict::Unknown,
- explanation:String::new(),evidence:vec![Evidence{path:Some("Action".into()),detail:self.command()}],
- limitation:"Current state only. Isolated checks cannot establish historical execution or full correctness.".into()};
+            basis,title:self.command(),category:"Active".into(),claim:None,verdict:Verdict::Unknown,
+            explanation:String::new(),
+            evidence:vec![Evidence{path:Some("Action".into()),detail:self.command()}],
+            limitation:"Snapshot at check time only. Recheck after edits. No historical or full correctness guarantee.".into()
+        };
         if let Err(e) = self.run(repo, cancel, &mut f) {
             f.explanation = format!("Incomplete · {e}")
         }
