@@ -52,7 +52,7 @@ pub fn key(browser: &mut Browser, repo: &Repo, key: KeyCode) -> bool {
     };
     if !view.checks.pending.is_empty() {
         let jobs = std::mem::take(&mut view.checks.pending);
-        if key != KeyCode::Char('y') {
+        if key != KeyCode::Char('y') || !view.approval_visible {
             view.status = "Cancelled".into();
             return true;
         }
@@ -141,6 +141,7 @@ pub fn key(browser: &mut Browser, repo: &Repo, key: KeyCode) -> bool {
     if jobs.is_empty() {
         view.status = "No permitted check · evidence remains unchanged".into()
     }
+    view.approval_visible = false;
     view.checks.pending = jobs;
     true
 }

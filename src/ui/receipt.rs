@@ -180,7 +180,9 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
             right,
         );
     }
-    let hints = if keys.width < 75 {
+    let hints = if keys.width < 48 {
+        "Esc Back 1–6 Tab j/k Move v/m Filter"
+    } else if keys.width < 82 {
         "Esc Back 1–6 Tabs j/k Move v Verdict m Method"
     } else {
         "Esc Back   1–6/Tab Category   j/k Move   PgUp/Dn Evidence   v Verdict   m Method"
@@ -222,12 +224,20 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
             vertical: 1,
         });
         frame.render_widget(ratatui::widgets::Clear, area);
-        frame.render_widget(
-            Paragraph::new(lines)
-                .wrap(Wrap { trim: false })
-                .block(Block::bordered().title(" Confirm checks ")),
-            area,
-        );
+        let confirm = Paragraph::new(lines)
+            .wrap(Wrap { trim: false })
+            .block(Block::bordered().title(" Confirm checks "));
+        state.approval_visible = confirm.line_count(area.width) <= usize::from(area.height);
+        if state.approval_visible {
+            frame.render_widget(confirm, area)
+        } else {
+            frame.render_widget(
+                Paragraph::new("Enlarge the terminal to inspect all actions. Esc cancels.")
+                    .yellow()
+                    .wrap(Wrap { trim: false }),
+                area,
+            )
+        }
     }
 }
 

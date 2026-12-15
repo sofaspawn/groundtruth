@@ -36,7 +36,7 @@ pub fn key(browser: &mut Browser, repo: &Repo, key: KeyCode) -> bool {
     };
     let planner = &mut view.planner;
     if let Some(req) = planner.pending.take() {
-        if key != KeyCode::Char('y') {
+        if key != KeyCode::Char('y') || !view.approval_visible {
             view.status = "Cancelled".into();
             return true;
         }
@@ -65,6 +65,7 @@ pub fn key(browser: &mut Browser, repo: &Repo, key: KeyCode) -> bool {
         view.status = "No unresolved input".into();
         return true;
     }
+    view.approval_visible = false;
     planner.pending = Some(Request {
         model,
         prompt,
