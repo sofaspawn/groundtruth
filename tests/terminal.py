@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory() as temp:
 
     tmux("new-session", "-d", "-x", "104", "-y", "28", str(binary))
     try:
-        screen("PROJECTS")
+        screen(str(root))
         tmux("send-keys", "Enter")
         screen("Claim ledgers")
         tmux("send-keys", "Enter", "5")
