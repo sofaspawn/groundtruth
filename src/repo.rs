@@ -65,6 +65,7 @@ impl Repo {
             let mut hash = Sha256::new();
             let mut dependencies = None;
             let mut signals = None;
+            let mut surface = None;
             if meta.is_symlink() {
                 hash.update(b"link");
                 hash.update(fs::read_link(path)?.as_os_str().as_encoded_bytes());
@@ -81,10 +82,15 @@ impl Repo {
                     let bytes = fs::read(path)?;
                     hash.update(&bytes);
                     dependencies = parse_manifest(name, &bytes).ok();
-                } else if crate::test_signals::is_test(name) && meta.len() <= 4 * 1024 * 1024 {
+                } else if (crate::static_scan::relevant(name) || crate::test_signals::is_test(name))
+                    && meta.len() <= 4 * 1024 * 1024
+                {
                     let bytes = fs::read(path)?;
                     hash.update(&bytes);
-                    signals = crate::test_signals::scan(&bytes);
+                    surface = crate::static_scan::scan(name, &bytes);
+                    if crate::test_signals::is_test(name) {
+                        signals = crate::test_signals::scan(&bytes);
+                    }
                 } else {
                     io::copy(&mut file, &mut hash)?;
                 }
@@ -92,6 +98,7 @@ impl Repo {
             files.insert(
                 name.into(),
                 FileState {
+                    surface,
                     signals,
                     digest: format!("{:x}", hash.finalize()),
                     dependencies,

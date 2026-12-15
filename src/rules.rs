@@ -12,8 +12,15 @@ struct Context<'a> {
 }
 
 type Rule = fn(&Context, &mut Vec<Finding>);
-const RULES: &[Rule] = &[files, dependencies, tests, test_integrity];
+const RULES: &[Rule] = &[files, dependencies, tests, test_integrity, surface];
 
+fn surface(ctx: &Context, out: &mut Vec<Finding>) {
+    for path in &ctx.changed {
+        if let Some(old) = ctx.session.baseline.get(*path) {
+            crate::static_scan::compare(path, old, ctx.current.get(*path), out)
+        }
+    }
+}
 pub fn audit(session: Session, current: &Snapshot) -> Report {
     let claims = session.events.iter().rev().find_map(|e| match &e.kind {
         EventKind::Prompt { .. } => Some(&[][..]),

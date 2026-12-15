@@ -326,3 +326,21 @@ fn cli_init_registers_the_worktree_once() {
     let saved: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
     assert_eq!(saved["roots"], json!([p.0.path().canonicalize().unwrap()]));
 }
+#[test]
+fn static_changes_are_review_signals_only() {
+    let p = Project::new();
+    p.write("api.rs", "pub fn old() {}\npub fn stay() {}");
+    p.write("tsconfig.json", r#"{"compilerOptions":{"strict":true}}"#);
+    p.ok(&["init", "--manual"]);
+    p.write("api.rs", "pub fn stay() {}");
+    p.write("tsconfig.json", r#"{"compilerOptions":{"strict":false}}"#);
+    let report = p.audit();
+    let flags: Vec<_> = report["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["category"] == "Risks")
+        .collect();
+    assert_eq!(flags.len(), 2);
+    assert!(flags.iter().all(|f| f["verdict"] == "Unknown"));
+}

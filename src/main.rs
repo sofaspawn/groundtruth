@@ -5,6 +5,7 @@ mod intent;
 mod markdown;
 mod projects;
 mod revisions;
+mod static_scan;
 mod test_signals;
 mod turn;
 use hooks::Agent;

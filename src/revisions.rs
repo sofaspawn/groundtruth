@@ -71,11 +71,16 @@ pub fn compare(repo: &Repo, start: &str, end: &str) -> Result<[Snapshot; 2]> {
             }
             let oid = parts[i + 2];
             let mut state = FileState {
+                surface: None,
                 digest: format!("{mode} {oid}"),
                 dependencies: None,
                 signals: None,
             };
-            if mode.starts_with("100") && (test_signals::is_test(path) || is_manifest(path)) {
+            if mode.starts_with("100")
+                && (crate::static_scan::relevant(path)
+                    || test_signals::is_test(path)
+                    || is_manifest(path))
+            {
                 let size = String::from_utf8(git(repo, &["cat-file", "-s", oid])?)?
                     .trim()
                     .parse::<usize>()?;
@@ -84,7 +89,10 @@ pub fn compare(repo: &Repo, start: &str, end: &str) -> Result<[Snapshot; 2]> {
                     if is_manifest(path) {
                         state.dependencies = parse_manifest(path, &body).ok()
                     } else {
-                        state.signals = test_signals::scan(&body)
+                        state.surface = crate::static_scan::scan(path, &body);
+                        if test_signals::is_test(path) {
+                            state.signals = test_signals::scan(&body)
+                        }
                     }
                 }
             }
