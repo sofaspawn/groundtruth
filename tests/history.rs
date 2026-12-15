@@ -266,3 +266,20 @@ fn git_comparisons_use_observed_commits_only() {
             .any(|f| f["title"] == "Linked file · later.md" && f["verdict"] == "Unknown")
     );
 }
+
+#[test]
+fn only_assertions_enter_the_ledger() {
+    let dir = project();
+    let root = dir.path();
+    transcript(
+        root,
+        "codex/sessions/md.jsonl",
+        &[
+            json!({"type":"session_meta","payload":{"cwd":root,"id":"md"}}),
+            json!({"payload":{"type":"user_message","message":"check it"}}),
+            json!({"payload":{"type":"task_complete","last_agent_message":"| Key | Action |\n|---|---|\n| Enter | Open |\n\n## Commit history\n- Added ignored.rs\n## Results\nPress j to move.\nLooks beautiful.\n1. Modified real.rs and tests passed.\nEdited real.rs\nThe app displays a logo.\n~~~\nAdded fake.rs\n~~~"}}),
+        ],
+    );
+    let r = history(root);
+    assert_eq!(r[0]["totals"]["unknown"], 3, "{}", r[0]["findings"]);
+}

@@ -30,13 +30,23 @@ fn table(text: &str) -> Option<(&str, &str)> {
         .trim_start_matches('✅')
         .trim()
         .trim_matches('*');
-    if result.contains('|')
-        || result.is_empty()
-        || result.chars().all(|c| matches!(c, '-' | ':'))
-        || matches!(
-            result.to_ascii_lowercase().as_str(),
-            "status" | "result" | "outcome" | "check"
-        )
+    let status = result.to_ascii_lowercase();
+    if name.trim().is_empty()
+        || !(matches!(
+            status.as_str(),
+            "pass"
+                | "passed"
+                | "failed"
+                | "green"
+                | "success"
+                | "implemented"
+                | "completed"
+                | "verified"
+                | "unverified"
+                | "not run"
+                | "skipped"
+                | "unknown"
+        ) || crate::claims::count_claim(&status).is_some())
     {
         return None;
     }
@@ -45,10 +55,14 @@ fn table(text: &str) -> Option<(&str, &str)> {
 
 pub fn evaluate(repo: &Repo, r: &mut Receipt) {
     skipped_jobs(r);
+    let mut seen = std::collections::HashSet::new();
     for (i, clause) in crate::markdown::clauses(&r.reply) {
         let text = clause.as_str();
         let plain = text.trim_start_matches("- ").replace("**", "");
         let lower = plain.trim_end_matches('.').to_ascii_lowercase();
+        if !seen.insert(lower.replace(['`', '*'], "")) {
+            continue;
+        }
         if let Some(f) = artifact(repo, r, i + 1, text) {
             r.findings.push(f);
             continue;
@@ -84,6 +98,7 @@ pub fn evaluate(repo: &Repo, r: &mut Receipt) {
                 continue;
             }
             let mut f = statement(i + 1, text, plain);
+            f.claim = Some(Claim::PassCount(n));
             check_tests(r, "tests", &lower, &mut f);
             r.findings.push(f);
         } else if let Some(claim) = crate::claims::extract(&plain).pop() {
@@ -112,7 +127,18 @@ pub fn evaluate(repo: &Repo, r: &mut Receipt) {
                 f.claim = Some(claim);
                 r.findings.push(f);
             }
-        } else if lower.starts_with("implemented ")
+        } else if [
+            " renders ",
+            " displays ",
+            " persists ",
+            " prints ",
+            " returns ",
+            " preserves ",
+            " supports ",
+        ]
+        .iter()
+        .any(|verb| lower.contains(verb))
+            || lower.starts_with("implemented ")
             || lower.starts_with("published ")
             || lower.starts_with("deployed ")
             || lower.starts_with("i implemented ")
