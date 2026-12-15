@@ -309,10 +309,10 @@ fn detail(frame: &mut Frame, area: Rect, f: &Finding, scroll: &mut u16) {
     let mut lines = vec![
         Line::from(f.title.as_str()).bold().fg(TEXT),
         Line::default(),
-        Line::from(f.explanation.as_str()).fg(color),
+        Line::from(f.explanation.as_str()).fg(TEXT),
         Line::default(),
         Line::from(format!("{} · {}", f.basis.method, f.basis.kind)).fg(MUTED),
-        Line::from("Evidence").fg(TEXT).bold(),
+        Line::from("Evidence").fg(ACCENT).bold(),
     ];
     if area.height < 10 {
         lines.remove(3);
@@ -329,7 +329,7 @@ fn detail(frame: &mut Frame, area: Rect, f: &Finding, scroll: &mut u16) {
         );
         lines.push(Line::default());
     }
-    lines.push(Line::from("Limits").fg(TEXT).bold());
+    lines.push(Line::from("Limits").fg(ACCENT).bold());
     lines.push(Line::from(f.limitation.as_str()).fg(MUTED));
     lines.push(Line::default());
     lines.push(Line::from(format!("Source · {}", f.basis.source)).fg(MUTED));

@@ -43,6 +43,7 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         Constraint::Length(u16::from(frame.area().height >= 18)),
         Constraint::Length(1),
     ])
+    .vertical_margin(u16::from(frame.area().height >= 21))
     .areas(column(frame.area(), 96));
     let status = app.report.as_ref().map_or("Inspecting".into(), |r| {
         format!(
@@ -152,7 +153,13 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         .block(
             Block::new()
                 .borders(ratatui::widgets::Borders::TOP)
-                .title(title)
+                .padding(ratatui::widgets::Padding::new(
+                    0,
+                    0,
+                    u16::from(area.height >= 9),
+                    0,
+                ))
+                .title(title.fg(TEXT).bold())
                 .border_style(Style::new().fg(EDGE)),
         )
         .highlight_symbol(" › ")

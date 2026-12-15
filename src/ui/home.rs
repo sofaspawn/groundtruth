@@ -108,12 +108,17 @@ impl Browser {
                 "No local prompts found for this repository.\n\nStart Codex or Claude Code here, then refresh. Press l to see live file changes and test results.",
             );
         }
-        let title = format!(
-            " Claim ledgers   ·   {} prompts   ·   newest first ",
-            history.receipts.len()
-        );
+        let count = history.receipts.len();
+        let noun = if count == 1 { "prompt" } else { "prompts" };
+        let title = format!(" Claim ledgers   ·   {count} {noun}   ·   newest first ");
         let block = Block::new()
             .borders(ratatui::widgets::Borders::TOP)
+            .padding(ratatui::widgets::Padding::new(
+                0,
+                0,
+                u16::from(area.height >= 9),
+                0,
+            ))
             .title(title.fg(TEXT).bold())
             .border_style(Style::new().fg(EDGE));
         self.rows = block.inner(area);
@@ -152,7 +157,7 @@ impl Browser {
             List::new(items)
                 .block(block)
                 .highlight_symbol(" › ")
-                .highlight_style(Style::new().fg(ACCENT).bold()),
+                .highlight_style(Style::new().bold()),
             area,
             &mut self.selection,
         );
