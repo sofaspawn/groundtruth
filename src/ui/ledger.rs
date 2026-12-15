@@ -62,6 +62,7 @@ fn bound_selection_and_clear_evidence_scroll() {
     assert!(!Ledger::matches(
         0,
         &crate::model::Finding {
+            basis: Default::default(),
             category: "Files".into(),
             claim: None,
             verdict: crate::model::Verdict::Verified,

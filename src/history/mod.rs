@@ -131,6 +131,13 @@ pub fn load(repo: &Repo) -> History {
         ledger::evaluate(repo, r);
         ledger::omissions(r);
         ledger::run_rows(r);
+        let source = format!("{} · {} · {} · {}", r.provider, r.session, r.turn, r.at);
+        for f in &mut r.findings {
+            if f.basis.method.is_empty() {
+                f.passive("Unbound transcript", &source);
+            }
+            f.basis.source = source.clone();
+        }
         r.totals = crate::model::Totals::count(&r.findings)
     }
     history.receipts.sort_by(|a, b| b.at.cmp(&a.at));
@@ -208,6 +215,7 @@ fn compare_revisions(repo: &Repo, r: &mut Receipt) {
     let mut findings = crate::rules::audit(session, &end).findings;
     findings.retain(|f| f.category != "Tests");
     for f in &mut findings {
+        f.basis.state = format!("{a}..{b}");
         f.evidence.push(crate::model::Evidence {
             path: None,
             detail: format!("git diff --no-ext-diff {first} {last}"),

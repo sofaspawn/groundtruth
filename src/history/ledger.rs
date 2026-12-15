@@ -7,6 +7,7 @@ use crate::{
 // Preserve the source statement for inspection, even when the check is narrower.
 fn statement(line: usize, text: &str, title: String) -> Finding {
     Finding {
+        basis: Default::default(),
         category: "Claims".into(),
         claim: Some(Claim::Statement(text.into())),
         title,
@@ -194,6 +195,7 @@ fn skipped_jobs(r: &mut Receipt) {
     for run in &r.workflows {
         for job in &run.skipped {
             r.findings.push(Finding {
+                basis: Default::default(),
                 category: "Gaps".into(),
                 claim: None,
                 verdict: Verdict::Verified,
@@ -367,7 +369,7 @@ pub(super) fn omissions(r: &mut Receipt) {
         }
     }
     if !missing.is_empty() {
-        r.findings.push(Finding{
+        r.findings.push(Finding { basis: Default::default(),
             category:"Risks".into(),claim:None,verdict:Verdict::Unknown,
             title:format!("{} changed paths absent from reply",missing.len()),
             explanation:"Review these files for changes outside the requested scope.".into(),
@@ -400,6 +402,7 @@ pub(super) fn run_rows(r: &mut Receipt) {
         }
         if run.skipped > 0 && !r.captured {
             r.findings.push(Finding {
+                basis: Default::default(),
                 category: "Gaps".into(),
                 claim: None,
                 verdict: Verdict::Verified,
@@ -422,6 +425,7 @@ pub(super) fn run_rows(r: &mut Receipt) {
             None => "No pass count".into(),
         };
         r.findings.push(Finding {
+            basis: Default::default(),
             category: "Runs".into(),
             claim: None,
             verdict: Verdict::Unknown,

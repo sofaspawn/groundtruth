@@ -32,10 +32,11 @@ groundtruth audit --last [--json]";
 
 fn inspect(repo: &Repo, live: bool) -> Result<Report> {
     let mut session = repo.latest()?;
+    let count = session.events.len();
     let active = live && turn::scope_live(repo, &mut session)?;
     let snapshot = repo.snapshot()?;
     let latest = repo.latest()?;
-    if session.id != latest.id || session.events.len() != latest.events.len() {
+    if session.id != latest.id || count != latest.events.len() {
         bail!("Session updated during inspection. Retrying on next refresh.");
     }
     let mut report = rules::audit(session, &snapshot);

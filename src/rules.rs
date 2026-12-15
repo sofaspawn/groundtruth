@@ -42,6 +42,14 @@ pub fn audit(session: Session, current: &Snapshot) -> Report {
     for rule in RULES {
         rule(&ctx, &mut findings);
     }
+    let state = format!(
+        "{}..{}",
+        fingerprint(&session.baseline),
+        fingerprint(current)
+    );
+    for f in &mut findings {
+        f.passive(&state, &session.id);
+    }
     findings.sort_by_key(|f| match f.verdict {
         Verdict::Contradicted => 0,
         Verdict::Unknown => 1,
@@ -78,6 +86,7 @@ fn files(ctx: &Context, out: &mut Vec<Finding>) {
             };
             if incompatible {
                 out.push(Finding {
+                    basis: Default::default(),
                     category: "Files".into(),
                     claim: Some(claim.clone()),
                     verdict: Verdict::Contradicted,
@@ -106,6 +115,7 @@ fn files(ctx: &Context, out: &mut Vec<Finding>) {
         }
         let known = ctx.current.contains_key(path);
         out.push(Finding {
+            basis: Default::default(),
             category: "Files".into(),
             claim: Some(claim.clone()),
             title: format!("{action} {path}"),
@@ -156,6 +166,7 @@ fn files(ctx: &Context, out: &mut Vec<Finding>) {
             "Observed change without a matching recognized file claim."
         };
         out.push(Finding {
+            basis: Default::default(),
             category: "Files".into(),
             claim,
             title: format!("{change} {path}"),
@@ -261,7 +272,7 @@ fn dependencies(ctx: &Context, out: &mut Vec<Finding>) {
         } else {
             Verdict::Contradicted
         };
-        out.push(Finding {
+        out.push(Finding { basis: Default::default(),
             category: "Dependencies".into(),
             title: if expected { "Dependency changes" } else { "Dependencies unchanged" }.into(),
             claim,
@@ -379,6 +390,7 @@ fn tests(ctx: &Context, out: &mut Vec<Finding>) {
                 });
                 if skipped > 0 && !out.iter().any(|f| f.title.starts_with("Partial test run")) {
                     out.push(Finding {
+                        basis: Default::default(),
                         category: "Gaps".into(),
                         claim: None,
                         verdict: Verdict::Verified,
@@ -421,7 +433,7 @@ fn tests(ctx: &Context, out: &mut Vec<Finding>) {
             None if later_run => "Latest test run".into(),
             _ => "Recorded tests passed".into(),
         };
-        out.push(Finding {
+        out.push(Finding { basis: Default::default(),
             category: "Tests".into(),
             claim,
             verdict,
@@ -497,7 +509,7 @@ fn test_integrity(ctx: &Context, out: &mut Vec<Finding>) {
                 "Possible test weakening"
             }
         };
-        out.push(Finding{
+        out.push(Finding { basis: Default::default(),
             category:"Risks".into(),
             claim:None,
             verdict:Verdict::Unknown,

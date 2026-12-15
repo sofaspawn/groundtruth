@@ -78,8 +78,18 @@ pub struct Evidence {
     pub detail: String,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+pub struct Basis {
+    pub method: String,
+    pub state: String,
+    pub source: String,
+    pub kind: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Finding {
+    #[serde(default)]
+    pub basis: Basis,
     pub category: String,
     pub claim: Option<Claim>,
     pub verdict: Verdict,
@@ -131,6 +141,27 @@ impl Totals {
 }
 
 impl Finding {
+    pub fn passive(&mut self, state: &str, source: &str) {
+        let recorded = matches!(self.category.as_str(), "Tests" | "Runs" | "Gaps")
+            || self.evidence.iter().any(|e| {
+                e.path
+                    .as_deref()
+                    .is_some_and(|p| p.starts_with("Command #"))
+            });
+        let kind = match self.category.as_str() {
+            "Risks" => "risk",
+            "Requirements" => "explicit requirement",
+            "Claims" if !recorded => "unresolved assertion",
+            _ if recorded => "execution record",
+            _ => "static analysis",
+        };
+        self.basis = Basis {
+            method: "Passive".into(),
+            state: state.into(),
+            source: source.into(),
+            kind: kind.into(),
+        };
+    }
     pub fn review(&self) -> bool {
         matches!(self.category.as_str(), "Risks" | "Gaps")
             || (self.category == "Dependencies" && self.claim.is_none())
