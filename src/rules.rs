@@ -16,6 +16,7 @@ const RULES: &[Rule] = &[files, dependencies, tests, test_integrity];
 
 pub fn audit(session: Session, current: &Snapshot) -> Report {
     let claims = session.events.iter().rev().find_map(|e| match &e.kind {
+        EventKind::Prompt { .. } => Some(&[][..]),
         EventKind::Summary(c) => Some(c.as_slice()),
         _ => None,
     });
@@ -41,6 +42,17 @@ pub fn audit(session: Session, current: &Snapshot) -> Report {
     let mut findings = vec![];
     for rule in RULES {
         rule(&ctx, &mut findings);
+    }
+    if let Some(Event {
+        kind: EventKind::Prompt { requirements, .. },
+        ..
+    }) = session.events.first()
+    {
+        crate::intent::append(
+            &mut findings,
+            requirements,
+            Some((&session.baseline, current)),
+        );
     }
     let state = format!(
         "{}..{}",

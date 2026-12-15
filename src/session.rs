@@ -71,6 +71,10 @@ impl Repo {
 
     pub fn record(&self, id: &str, kind: EventKind) -> Result<()> {
         let _lock = self.lock()?;
+        self.record_locked(id, kind)
+    }
+
+    pub(crate) fn record_locked(&self, id: &str, kind: EventKind) -> Result<()> {
         let mut s = self.latest()?;
         ensure!(s.id == id, "Session changed while recording");
         s.events.push(Event { at: now(), kind });

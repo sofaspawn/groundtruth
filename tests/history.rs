@@ -118,7 +118,7 @@ fn frozen_receipt_survives_later_edits() {
         &[
             json!({"type":"session_meta","payload":{"cwd":root,"id":"s"}}),
             json!({"payload":{"type":"task_started","turn_id":"t"}}),
-            json!({"payload":{"type":"user_message","message":"Fix code"}}),
+            json!({"payload":{"type":"user_message","message":"Update lib.rs"}}),
             json!({"payload":{"type":"task_complete","last_agent_message":"Modified lib.rs"}}),
         ],
     );
@@ -126,7 +126,7 @@ fn frozen_receipt_survives_later_edits() {
         run(
             root,
             &["hook", "--codex"],
-            json!({"session_id":"s","turn_id":"t","hook_event_name":phase,"prompt":"Fix code","last_assistant_message":"Modified lib.rs"}),
+            json!({"session_id":"s","turn_id":"t","hook_event_name":phase,"prompt":"Update lib.rs","last_assistant_message":"Modified lib.rs"}),
         )
     };
     hook("SessionStart");
@@ -136,6 +136,15 @@ fn frozen_receipt_survives_later_edits() {
     hook("Stop");
     fs::write(root.join("lib.rs"), "before").unwrap();
     let r = history(root);
+    assert!(
+        r[0]["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["category"] == "Requirements"
+                && f["verdict"] == "Verified"
+                && f["basis"]["state"].as_str().unwrap().len() == 130)
+    );
     assert!(
         r[0]["findings"]
             .as_array()

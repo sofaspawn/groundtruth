@@ -24,7 +24,11 @@ pub fn key(agent: &str, turn: &str, prompt: &str) -> String {
 
 pub fn begin(repo: &Repo, s: &Session, turn: &str, prompt: &str) -> Result<()> {
     let _lock = repo.lock()?;
-    ensure!(repo.latest()?.id == s.id, "Session changed");
+    let latest = repo.latest()?;
+    ensure!(
+        latest.id == s.id && latest.events.len() == s.events.len(),
+        "Session changed"
+    );
     let path = repo.data.join("pending");
     if path.exists() {
         fs::remove_file(&path)?
@@ -36,6 +40,13 @@ pub fn begin(repo: &Repo, s: &Session, turn: &str, prompt: &str) -> Result<()> {
         offset: s.events.len(),
         baseline: repo.snapshot()?,
     };
+    repo.record_locked(
+        &s.id,
+        crate::model::EventKind::Prompt {
+            turn: turn.into(),
+            requirements: crate::intent::extract(prompt),
+        },
+    )?;
     fs::write(path, serde_json::to_vec(&pending)?)?;
     Ok(())
 }

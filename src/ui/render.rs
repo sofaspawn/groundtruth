@@ -21,6 +21,9 @@ fn label(event: &EventKind) -> String {
             };
             format!("{phase}  {name}{command}")
         }
+        EventKind::Prompt { requirements, .. } => {
+            format!("Prompt · {} explicit requirements", requirements.len())
+        }
         EventKind::Summary(c) => format!("Summary  ·  {} recognized claims", c.len()),
         EventKind::Ended => "Session ended".into(),
         EventKind::TestStarted { command, .. } => format!("Started  {command}"),

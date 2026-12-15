@@ -29,6 +29,10 @@ pub struct Event {
 #[derive(Debug, Serialize, Deserialize)]
 pub enum EventKind {
     Started,
+    Prompt {
+        turn: String,
+        requirements: Vec<crate::intent::Requirement>,
+    },
     Tool {
         phase: String,
         name: String,
