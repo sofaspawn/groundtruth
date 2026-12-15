@@ -1,6 +1,7 @@
 mod checks;
 mod home;
 mod ledger;
+mod planner;
 mod receipt;
 mod render;
 mod state;
@@ -109,6 +110,7 @@ fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo, installed: boo
             app.update(update);
             dirty = true;
         }
+        dirty |= planner::poll(&mut browser);
         dirty |= checks::poll(&mut browser);
         if dirty {
             terminal.draw(|frame| {
@@ -128,6 +130,10 @@ fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo, installed: boo
             match event::read()? {
                 Event::Key(key) if key.kind != KeyEventKind::Release => {
                     if small && !matches!(key.code, KeyCode::Char('q' | 'c')) {
+                        continue;
+                    }
+                    if !live && planner::key(&mut browser, &target, key.code) {
+                        dirty = true;
                         continue;
                     }
                     if !live && checks::key(&mut browser, &target, key.code) {
@@ -178,11 +184,9 @@ fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo, installed: boo
                     dirty = true;
                 }
                 Event::Mouse(mouse) if !live && !small => {
-                    if browser
-                        .ledger
-                        .as_ref()
-                        .is_none_or(|v| v.checks.confirmation().is_empty())
-                    {
+                    if browser.ledger.as_ref().is_none_or(|v| {
+                        v.checks.confirmation().is_empty() && !v.planner.confirming()
+                    }) {
                         browser.mouse(mouse);
                     }
                     dirty = true;

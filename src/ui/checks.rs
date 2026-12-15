@@ -31,6 +31,9 @@ impl Drop for Checks {
     }
 }
 impl Checks {
+    pub fn busy(&self) -> bool {
+        self.receiver.is_some()
+    }
     pub fn confirmation(&self) -> Vec<String> {
         self.pending.iter().map(|j| j.probe.command()).collect()
     }
@@ -88,7 +91,7 @@ pub fn key(browser: &mut Browser, repo: &Repo, key: KeyCode) -> bool {
     let KeyCode::Char(action @ ('a' | 'A' | 'D')) = key else {
         return false;
     };
-    if view.checks.receiver.is_some() {
+    if view.planner.busy() || view.checks.receiver.is_some() {
         return true;
     }
     let mut jobs = vec![];

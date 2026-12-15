@@ -189,7 +189,7 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
         Paragraph::new(vec![
             Line::from(hints).cyan(),
             Line::from(if state.status.is_empty() {
-                "a Check  A Session  D Self-test  x Cancel"
+                "a Check  A Session  D Demo  i Plan  x Stop"
             } else {
                 state.status.as_str()
             })
@@ -198,11 +198,19 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
         keys,
     );
     let actions = state.checks.confirmation();
-    if !actions.is_empty() {
+    if !actions.is_empty() || state.planner.confirming() {
         let mut lines = vec![
             Line::from("Current state · isolated Python or snapshot lookup").yellow(),
             Line::from("No network · saves local evidence").gray(),
         ];
+        if state.planner.confirming() {
+            lines = vec![
+                Line::from("Send unresolved prompt and reply excerpts to local Ollama?").yellow(),
+                Line::from("May include private data. Use a trusted local-only server.").gray(),
+                Line::from("One request · 8 KiB input · 1,200 output tokens · saves proposals")
+                    .cyan(),
+            ];
+        }
         lines.extend(
             actions
                 .into_iter()
