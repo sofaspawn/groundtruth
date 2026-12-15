@@ -1,6 +1,7 @@
 mod claims;
 mod history;
 mod hooks;
+mod inference;
 mod intent;
 mod markdown;
 mod projects;
