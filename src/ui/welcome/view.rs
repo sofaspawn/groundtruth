@@ -31,7 +31,7 @@ const LOGO: [(&str, &str); 5] = [
 fn masthead(frame: &mut Frame, area: Rect) {
     let mut lines = if area.height >= 7 {
         LOGO.iter()
-            .map(|&(a, b)| Line::from(vec![a.fg(MINT), b.white()]).centered())
+            .map(|&(a, b)| Line::from(vec![a.fg(TEXT), b.fg(ACCENT)]).centered())
             .collect::<Vec<_>>()
     } else {
         vec![Line::from(vec![brand()]).centered()]
@@ -53,7 +53,7 @@ impl Welcome {
         if self.projects.roots.is_empty() {
             let text = vec![
                 Line::from("Your first project").white().bold(),
-                Line::from("Press a to add a Git repository.").fg(MINT),
+                Line::from("Press a to add a Git repository.").fg(ACCENT),
             ];
             frame.render_widget(Paragraph::new(text).centered(), area);
             return;
@@ -62,7 +62,7 @@ impl Welcome {
         let items = self.projects.roots.iter().map(|path| {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             let mut lines = vec![
-                Line::from(name).white().bold(),
+                Line::from(name).fg(TEXT).bold(),
                 Line::from(path_label(path, area.width.saturating_sub(5))).fg(MUTED),
             ];
             if self.row_height == 3 {
@@ -72,7 +72,7 @@ impl Welcome {
         });
         let list = List::new(items)
             .highlight_symbol("  ›  ")
-            .highlight_style(Style::new().bg(FOCUS).fg(MINT));
+            .highlight_style(Style::new().fg(ACCENT));
         frame.render_stateful_widget(list, area, &mut self.list);
     }
 }
@@ -88,7 +88,7 @@ impl Welcome {
         frame.render_widget(Line::from("Git working directory").bold(), label);
         let border = Block::bordered()
             .border_type(ratatui::widgets::BorderType::Rounded)
-            .border_style(Style::new().fg(MINT));
+            .border_style(Style::new().fg(ACCENT));
         let inner = border.inner(field);
         let width = Line::from(&self.input[..self.cursor]).width();
         let offset = width.saturating_sub(usize::from(inner.width.saturating_sub(1)));
@@ -124,9 +124,9 @@ impl Welcome {
                 .map(|(i, name)| {
                     let line = Line::from(format!("  {name}/"));
                     if Some(i) == self.completion.selected {
-                        line.fg(MINT).bg(FOCUS).bold()
+                        line.fg(ACCENT).bg(FOCUS).bold()
                     } else if i == index {
-                        line.fg(MINT)
+                        line.fg(ACCENT)
                     } else {
                         line.fg(MUTED)
                     }
@@ -157,7 +157,7 @@ impl Welcome {
         let mut state = ratatui::widgets::ListState::default().with_selected(Some(self.choice));
         let list = List::new([default, "Codex", "Claude Code", "Codex + Claude Code"])
             .highlight_symbol("  ›  ")
-            .highlight_style(Style::new().fg(MINT).bg(FOCUS).bold());
+            .highlight_style(Style::new().fg(ACCENT).bg(FOCUS).bold());
         frame.render_stateful_widget(list, options, &mut state);
     }
 
@@ -239,8 +239,8 @@ impl Welcome {
 impl Welcome {
     pub(super) fn draw(&mut self, frame: &mut Frame) {
         let screen = frame.area();
-        let w = screen.width.saturating_sub(4).min(86);
-        let h = screen.height.saturating_sub(2).min(32);
+        let w = screen.width.saturating_sub(4).min(78);
+        let h = screen.height.saturating_sub(2).min(30);
         let area = Rect::new((screen.width - w) / 2, (screen.height - h) / 2, w, h);
         let banner = if self.page != Page::Projects && h < 18 {
             1
@@ -259,10 +259,16 @@ impl Welcome {
         ])
         .areas(area);
         masthead(frame, top);
-        let block = Block::bordered()
-            .border_type(ratatui::widgets::BorderType::Rounded)
+        let block = Block::new()
+            .borders(ratatui::widgets::Borders::TOP)
+            .padding(ratatui::widgets::Padding::new(
+                0,
+                0,
+                u16::from(body.height >= 7),
+                0,
+            ))
             .border_style(Style::new().fg(EDGE))
-            .title(self.title().fg(MINT).bold());
+            .title(self.title().fg(ACCENT).bold());
         let inner = block.inner(body).inner(Margin {
             horizontal: 1,
             vertical: 0,
@@ -274,8 +280,11 @@ impl Welcome {
             Page::Setup => self.setup(frame, inner),
             Page::Permission | Page::Remove => self.confirm(frame, inner),
         }
+        if self.busy.is_none() && self.error.is_none() {
+            rule(frame, notice)
+        }
         if let Some(msg) = self.busy {
-            frame.render_widget(Line::from(msg).fg(MINT).centered(), notice);
+            frame.render_widget(Line::from(msg).fg(ACCENT).centered(), notice);
         } else if let Some(msg) = &self.error {
             frame.render_widget(
                 Paragraph::new(msg.as_str()).red().wrap(Wrap { trim: true }),

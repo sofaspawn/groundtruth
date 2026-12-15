@@ -19,7 +19,7 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
         Constraint::Length(2),
     ])
     .margin(1)
-    .areas(frame.area());
+    .areas(column(frame.area(), 118));
     let scope = r.range.as_deref().unwrap_or(if r.incomplete {
         "Partial record"
     } else if r.captured {
@@ -108,9 +108,9 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
         .centered();
         frame.render_widget(
             if state.method == 0 && state.tab == i {
-                tab.fg(INK).bg(MINT).bold()
+                tab.fg(ACCENT).bold().underlined()
             } else {
-                tab.cyan()
+                tab.fg(MUTED)
             },
             state.tabs[i],
         );
@@ -195,7 +195,7 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
             } else {
                 state.status.as_str()
             })
-            .fg(MINT),
+            .fg(ACCENT),
         ]),
         keys,
     );
@@ -218,7 +218,7 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
                 .into_iter()
                 .map(|s| Line::from(format!("• {s}")).white()),
         );
-        lines.push(Line::from("y Run    Esc Cancel").fg(MINT));
+        lines.push(Line::from("y Run    Esc Cancel").fg(ACCENT));
         let area = frame.area().inner(Margin {
             horizontal: 2,
             vertical: 1,
@@ -268,7 +268,7 @@ fn detail(frame: &mut Frame, area: Rect, f: &Finding, scroll: &mut u16) {
         Line::default(),
         Line::from(f.explanation.as_str()).fg(color),
         Line::default(),
-        Line::from(format!("{} · {}", f.basis.method, f.basis.kind)).fg(MINT),
+        Line::from(format!("{} · {}", f.basis.method, f.basis.kind)).fg(ACCENT),
         Line::from("EVIDENCE").cyan().bold(),
     ];
     if area.height < 10 {

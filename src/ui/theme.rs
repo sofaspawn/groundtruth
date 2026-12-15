@@ -1,23 +1,37 @@
 use ratatui::prelude::*;
 
-pub const MINT: Color = Color::Rgb(93, 228, 199);
-pub const INK: Color = Color::Rgb(16, 29, 37);
-pub const MUTED: Color = Color::Rgb(149, 166, 185);
-pub const EDGE: Color = Color::Rgb(66, 85, 105);
-pub const FOCUS: Color = Color::Rgb(28, 52, 67);
+pub const ACCENT: Color = Color::Rgb(238, 181, 126);
+pub const TEXT: Color = Color::Rgb(229, 226, 219);
+pub const MUTED: Color = Color::Rgb(154, 154, 155);
+pub const EDGE: Color = Color::Rgb(83, 84, 89);
+pub const FOCUS: Color = Color::Rgb(50, 46, 43);
+
+pub fn column(area: Rect, max: u16) -> Rect {
+    let width = area.width.min(max);
+    Rect::new(
+        area.x + (area.width - width) / 2,
+        area.y,
+        width,
+        area.height,
+    )
+}
+
+pub fn rule(frame: &mut Frame, area: Rect) {
+    frame.render_widget(Line::from("─".repeat(area.width.into())).fg(EDGE), area);
+}
 
 pub fn keys(items: &[(&'static str, &'static str)]) -> Line<'static> {
     Line::from(
         items
             .iter()
-            .flat_map(|&(key, label)| [key.fg(MINT).bold(), format!(" {label}  ").fg(MUTED)])
+            .flat_map(|&(key, label)| [key.fg(TEXT).bold(), format!(" {label}  ").fg(MUTED)])
             .collect::<Vec<_>>(),
     )
     .centered()
 }
 
 pub fn brand() -> Span<'static> {
-    "  GROUNDTRUTH  ".fg(INK).bg(MINT).bold()
+    "groundtruth".fg(TEXT).bold()
 }
 
 /// Keep the distinguishing end of a long path visible in a narrow pane.
@@ -51,7 +65,7 @@ pub fn compact_warning(frame: &mut Frame) -> bool {
     frame.render_widget(
         ratatui::widgets::Paragraph::new("Groundtruth\nResize to 44 × 15 or larger\nq Quit")
             .centered()
-            .fg(MINT)
+            .fg(ACCENT)
             .wrap(ratatui::widgets::Wrap { trim: true }),
         area,
     );

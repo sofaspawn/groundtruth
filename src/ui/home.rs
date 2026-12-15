@@ -16,7 +16,7 @@ pub fn draw(frame: &mut Frame, project: &str, installed: bool, monitor: &str) ->
         Paragraph::new(vec![
             Line::from(vec![brand(), "  /  ".fg(MUTED), project.white().bold()]),
             Line::default(),
-            Line::from(monitor).fg(MINT),
+            Line::from(monitor).fg(ACCENT),
             if installed {
                 Line::from("  Hooks saved · Review /hooks and start a new agent session.").yellow()
             } else {
@@ -108,7 +108,7 @@ impl Browser {
             history.receipts.len()
         );
         let block = Block::bordered()
-            .title(title.fg(MINT).bold())
+            .title(title.fg(ACCENT).bold())
             .border_type(ratatui::widgets::BorderType::Rounded)
             .border_style(Style::new().fg(EDGE));
         self.rows = block.inner(area);
