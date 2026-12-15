@@ -35,6 +35,18 @@ pub fn record(
     Ok(f)
 }
 
+pub fn save_reviews(repo: &Repo, key: &str, reviews: &[Finding]) -> Result<()> {
+    let dir = repo.data.join("active").join(key);
+    fs::create_dir_all(&dir)?;
+    for f in reviews {
+        let file = tempfile::NamedTempFile::new_in(&dir)?;
+        serde_json::to_writer(&file, f)?;
+        let name = format!("{:x}.result", Sha256::digest(f.title.as_bytes()));
+        file.persist(dir.join(name))?;
+    }
+    Ok(())
+}
+
 pub fn load(repo: &Repo, r: &mut Receipt) {
     let dir = repo.data.join("active").join(identity(r));
     let Ok(entries) = fs::read_dir(dir) else {
@@ -49,7 +61,8 @@ pub fn load(repo: &Repo, r: &mut Receipt) {
     for path in paths.iter().take(32) {
         if let Ok(file) = fs::File::open(path)
             && let Ok(f) = serde_json::from_reader::<_, Finding>(file)
-            && f.basis.method == "Active"
+            && (f.basis.method == "Active"
+                || (f.basis.method == "Assisted" && f.verdict == Verdict::Unknown))
             && f.category == "Active"
             && f.claim.is_none()
         {

@@ -57,6 +57,14 @@ impl Probe {
         Self::Unsupported
     }
     pub fn select(f: &Finding) -> Self {
+        if f.basis.method == "Assisted" {
+            let proposed = Self::from_text(&f.title);
+            return match f.evidence.first().map(|e| e.detail.as_str()) {
+                Some("groundtruth verify --demo") => Self::Welcome,
+                Some(command) if command == proposed.command() => proposed,
+                _ => Self::Unsupported,
+            };
+        }
         if let Some(Claim::Modified(p) | Claim::Added(p) | Claim::Deleted(p)) = &f.claim
             && safe(p)
         {

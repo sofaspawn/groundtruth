@@ -130,7 +130,7 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
     let block = Block::bordered()
         .title(format!(
             " {} · {} · {} ",
-            [TABS[state.tab], "All passive", "All active"][state.method],
+            [TABS[state.tab], "All passive", "All active", "Assisted"][state.method],
             ["All verdicts", "Contradicted", "Unknown", "Verified"][state.verdict],
             state.count
         ))
@@ -224,6 +224,9 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
 }
 
 pub(super) fn badge(f: &Finding) -> (&'static str, Color) {
+    if f.basis.method == "Assisted" {
+        return ("? Proposed", Color::Cyan);
+    }
     if f.claim.is_none() && !matches!(f.category.as_str(), "Requirements" | "Active") {
         return match f.category.as_str() {
             "Runs" => ("• Output", Color::Cyan),

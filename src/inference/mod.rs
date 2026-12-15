@@ -1,7 +1,9 @@
 //! Untrusted proposals. No executable strings, verdicts or model-supplied oracles.
 mod http;
+mod review;
 use anyhow::{Result, ensure};
 pub use http::Client;
+pub use review::reviews;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 

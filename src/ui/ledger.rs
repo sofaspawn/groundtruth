@@ -39,6 +39,7 @@ impl Ledger {
                 let scope = match self.method {
                     1 => f.basis.method == "Passive",
                     2 => f.basis.method == "Active",
+                    3 => f.basis.method == "Assisted",
                     _ => Self::matches(self.tab, f),
                 };
                 scope
@@ -55,7 +56,7 @@ impl Ledger {
     }
     pub fn filter(&mut self, method: bool) {
         if method {
-            self.method = (self.method + 1) % 3
+            self.method = (self.method + 1) % 4
         } else {
             self.verdict = (self.verdict + 1) % 4
         }

@@ -119,6 +119,13 @@ fn main() -> Result<ExitCode> {
                 &prompt,
                 &reply,
             )?;
+            if let Some((items, usage)) = &plan {
+                active::save_reviews(
+                    &repo,
+                    &active::identity(r),
+                    &inference::reviews(items, usage, &prompt, &reply),
+                )?;
+            }
             println!("{}", serde_json::to_string_pretty(&plan)?);
         }
         ["history", "--json"] => {
