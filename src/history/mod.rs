@@ -131,6 +131,7 @@ pub fn load(repo: &Repo) -> History {
         ledger::evaluate(repo, r);
         ledger::omissions(r);
         ledger::run_rows(r);
+        crate::intent::append(&mut r.findings, &crate::intent::extract(&r.prompt), None);
         let source = format!("{} · {} · {} · {}", r.provider, r.session, r.turn, r.at);
         for f in &mut r.findings {
             if f.basis.method.is_empty() {
@@ -202,6 +203,9 @@ fn compare_revisions(repo: &Repo, r: &mut Receipt) {
     let Ok([baseline, end]) = revisions::compare(repo, &a, &b) else {
         return;
     };
+    let req = crate::intent::extract(&r.prompt);
+    let mut requirements = vec![];
+    crate::intent::append(&mut requirements, &req, Some((&baseline, &end)));
     let session = Session {
         id: r.session.clone(),
         agent: None,
@@ -213,8 +217,12 @@ fn compare_revisions(repo: &Repo, r: &mut Receipt) {
         }],
     };
     let mut findings = crate::rules::audit(session, &end).findings;
+    findings.extend(requirements);
     findings.retain(|f| f.category != "Tests");
     for f in &mut findings {
+        if f.basis.method.is_empty() {
+            f.passive("", &r.session);
+        }
         f.basis.state = format!("{a}..{b}");
         f.evidence.push(crate::model::Evidence {
             path: None,
