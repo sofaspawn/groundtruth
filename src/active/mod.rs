@@ -35,7 +35,53 @@ pub fn welcome(cancel: &AtomicBool) -> Result<Finding> {
         "Welcome probe incomplete: {}",
         String::from_utf8_lossy(&r.stderr)
     );
-    Ok(Finding{basis:Basis{method:"Active".into(),state:format!("binary SHA-256 {digest}"),source:"Groundtruth self-check · tmux".into(),kind:"behavioral test".into()},category:"Active".into(),title:"Groundtruth welcome flow · running binary".into(),claim:None,verdict:Verdict::Verified,
- explanation:"Observed all four checkpoints in disposable Git projects.".into(),evidence:vec![Evidence{path:Some("groundtruth verify --demo".into()),detail:String::from_utf8(r.stdout)?}],
- limitation:"One terminal size and two manual projects. No correspondence to source or a historical turn implied.".into()})
+    let basis = Basis {
+        method: "Active".into(),
+        state: format!("binary SHA-256 {digest}"),
+        source: "Groundtruth self-check · tmux".into(),
+        kind: "behavioral test".into(),
+    };
+    let evidence = vec![Evidence {
+        path: Some("groundtruth verify --demo".into()),
+        detail: String::from_utf8(r.stdout)?,
+    }];
+    Ok(Finding{
+        basis,category:"Active".into(),title:"Groundtruth welcome flow · running binary".into(),
+        claim:None,verdict:Verdict::Verified,evidence,
+        explanation:"Observed all four checkpoints in disposable Git projects.".into(),
+        limitation:"One terminal size and two manual projects. No correspondence to source or a historical turn implied.".into()
+    })
+}
+
+pub fn binary(expected: &str) -> Result<Finding> {
+    ensure!(
+        expected.len() == 64 && expected.bytes().all(|b| b.is_ascii_hexdigit()),
+        "Expected SHA-256 hex"
+    );
+    let path = std::env::current_exe()?;
+    let actual = format!("{:x}", Sha256::digest(std::fs::read(&path)?));
+    let verdict = if expected.eq_ignore_ascii_case(&actual) {
+        Verdict::Verified
+    } else {
+        Verdict::Contradicted
+    };
+    let basis = Basis {
+        method: "Active".into(),
+        kind: "direct observation".into(),
+        source: "Executable on disk".into(),
+        state: actual.clone(),
+    };
+    Ok(Finding {
+        basis,
+        category: "Active".into(),
+        title: "Executable matches expected build digest".into(),
+        claim: None,
+        verdict,
+        explanation: "Compared binary SHA-256 with the supplied digest.".into(),
+        evidence: vec![Evidence {
+            path: Some(path.display().to_string()),
+            detail: format!("Expected {expected} · actual {actual}"),
+        }],
+        limitation: "Byte identity only. Establish the reference build independently.".into(),
+    })
 }

@@ -29,6 +29,7 @@ use std::{
 const HELP: &str = "groundtruth                 Open the project selector
 groundtruth verify --last    Run up to four supported checks on the current tree
 groundtruth verify --check 'python3 app.py prints \"hello\"'
+groundtruth verify --binary SHA256
 groundtruth verify --demo   Exercise the running welcome flow in isolation
 groundtruth plan --last ollama|openai|anthropic MODEL [--allow-network]
 groundtruth history --json  Print local ledgers including prompts and replies
@@ -63,6 +64,13 @@ fn main() -> Result<ExitCode> {
     }
     if words.is_empty() {
         ui::run()?;
+        return Ok(ExitCode::SUCCESS);
+    }
+    if let ["verify", "--binary", expected] = words.as_slice() {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&active::binary(expected)?)?
+        );
         return Ok(ExitCode::SUCCESS);
     }
     if words == ["verify", "--demo"] {
