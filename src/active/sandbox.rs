@@ -23,6 +23,17 @@ fn drain(mut pipe: impl Read) -> std::io::Result<Vec<u8>> {
 
 pub fn run(stage: &Path, args: &[&str], cancel: &AtomicBool, timeout: Duration) -> Result<Output> {
     ensure!(!cancel.load(Ordering::Relaxed), "Cancelled");
+    use std::os::unix::fs::MetadataExt;
+    let meta = stage.metadata()?;
+    let account = tempfile::NamedTempFile::new()?;
+    std::fs::write(
+        account.path(),
+        format!(
+            "probe:x:{}:{}:Probe:/tmp/home:/bin/sh\n",
+            meta.uid(),
+            meta.gid()
+        ),
+    )?;
     let mut child = Command::new("/usr/bin/prlimit")
         .env_clear()
         .current_dir("/")
@@ -69,6 +80,8 @@ pub fn run(stage: &Path, args: &[&str], cancel: &AtomicBool, timeout: Duration) 
             "/tmp",
             "--ro-bind",
         ])
+        .arg(account.path())
+        .args(["/etc/passwd", "--ro-bind"])
         .arg(stage)
         .args([
             "/work",

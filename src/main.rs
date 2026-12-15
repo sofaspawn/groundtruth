@@ -27,6 +27,7 @@ use std::{
 };
 
 const HELP: &str = "groundtruth                 Open the project selector
+groundtruth verify --demo   Exercise the running welcome flow in isolation
 groundtruth plan --last ollama|openai|anthropic MODEL [--allow-network]
 groundtruth history --json  Print local ledgers including prompts and replies
 groundtruth init [--codex | --claude | --both | --manual]
@@ -60,6 +61,13 @@ fn main() -> Result<ExitCode> {
     }
     if words.is_empty() {
         ui::run()?;
+        return Ok(ExitCode::SUCCESS);
+    }
+    if words == ["verify", "--demo"] {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&active::welcome(&Default::default())?)?
+        );
         return Ok(ExitCode::SUCCESS);
     }
     let repo = Repo::open(Path::new("."))?;
