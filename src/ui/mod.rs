@@ -1,3 +1,4 @@
+mod checks;
 mod home;
 mod ledger;
 mod receipt;
@@ -47,6 +48,7 @@ fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo, installed: boo
         .to_string_lossy()
         .into_owned();
     let mut live = false;
+    let target = repo.clone();
     let mut browser = home::Browser {
         installed,
         monitor: "Checking repository…".into(),
@@ -82,7 +84,9 @@ fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo, installed: boo
             let _ = inspect_now.try_send(());
             next = Instant::now() + Duration::from_secs(2);
         }
-        if let Ok(data) = history.try_recv() {
+        if browser.ledger.is_none()
+            && let Ok(data) = history.try_recv()
+        {
             browser.history = Some(data);
             browser.move_by(0);
             dirty = true;
@@ -105,6 +109,7 @@ fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo, installed: boo
             app.update(update);
             dirty = true;
         }
+        dirty |= checks::poll(&mut browser);
         if dirty {
             terminal.draw(|frame| {
                 small = theme::compact_warning(frame);
@@ -123,6 +128,10 @@ fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo, installed: boo
             match event::read()? {
                 Event::Key(key) if key.kind != KeyEventKind::Release => {
                     if small && !matches!(key.code, KeyCode::Char('q' | 'c')) {
+                        continue;
+                    }
+                    if !live && checks::key(&mut browser, &target, key.code) {
+                        dirty = true;
                         continue;
                     }
                     if !live && let Some(view) = &mut browser.ledger {
@@ -169,7 +178,13 @@ fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo, installed: boo
                     dirty = true;
                 }
                 Event::Mouse(mouse) if !live && !small => {
-                    browser.mouse(mouse);
+                    if browser
+                        .ledger
+                        .as_ref()
+                        .is_none_or(|v| v.checks.confirmation().is_empty())
+                    {
+                        browser.mouse(mouse);
+                    }
                     dirty = true;
                 }
                 Event::Resize(..) => dirty = true,

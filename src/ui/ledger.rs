@@ -12,6 +12,7 @@ pub struct Ledger {
     pub verdict: usize,
     pub method: usize,
     pub status: String,
+    pub checks: super::checks::Checks,
     pub scroll: u16,
     pub page: u16,
     pub count: usize,

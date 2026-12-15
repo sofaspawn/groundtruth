@@ -188,10 +188,39 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
     frame.render_widget(
         Paragraph::new(vec![
             Line::from(hints).cyan(),
-            Line::from(state.status.as_str()).fg(MINT),
+            Line::from(if state.status.is_empty() {
+                "a Check  A Session  D Self-test  x Cancel"
+            } else {
+                state.status.as_str()
+            })
+            .fg(MINT),
         ]),
         keys,
     );
+    let actions = state.checks.confirmation();
+    if !actions.is_empty() {
+        let mut lines = vec![
+            Line::from("Current state · isolated Python or snapshot lookup").yellow(),
+            Line::from("No network · saves local evidence").gray(),
+        ];
+        lines.extend(
+            actions
+                .into_iter()
+                .map(|s| Line::from(format!("• {s}")).white()),
+        );
+        lines.push(Line::from("y Run    Esc Cancel").fg(MINT));
+        let area = frame.area().inner(Margin {
+            horizontal: 2,
+            vertical: 1,
+        });
+        frame.render_widget(ratatui::widgets::Clear, area);
+        frame.render_widget(
+            Paragraph::new(lines)
+                .wrap(Wrap { trim: false })
+                .block(Block::bordered().title(" Confirm checks ")),
+            area,
+        );
+    }
 }
 
 pub(super) fn badge(f: &Finding) -> (&'static str, Color) {
