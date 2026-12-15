@@ -14,3 +14,4 @@ sha2 = "0.10"
 toml = "0.8"
 
 tempfile = "3"
+rustix = {version="1",features=["fs"]}

@@ -215,6 +215,7 @@ dependencies = [
  "crossterm",
  "pulldown-cmark",
  "ratatui",
+ "rustix 1.1.4",
  "serde",
  "serde_json",
  "sha2",
