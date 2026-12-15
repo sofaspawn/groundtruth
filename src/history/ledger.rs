@@ -128,29 +128,7 @@ pub fn evaluate(repo: &Repo, r: &mut Receipt) {
                 f.claim = Some(claim);
                 r.findings.push(f);
             }
-        } else if [
-            " renders ",
-            " displays ",
-            " persists ",
-            " prints ",
-            " returns ",
-            " preserves ",
-            " supports ",
-        ]
-        .iter()
-        .any(|verb| lower.contains(verb))
-            || lower.starts_with("implemented ")
-            || lower.starts_with("published ")
-            || lower.starts_with("deployed ")
-            || lower.starts_with("i implemented ")
-            || lower.starts_with("removed ")
-            || lower.starts_with("added ")
-            || lower.starts_with("created ")
-            || matches!(
-                lower.as_str(),
-                "implementation is complete" | "no other callers are affected" | "no other callers"
-            )
-        {
+        } else if crate::claims::assertion(&lower).is_some() {
             r.findings.push(statement(
                 i + 1,
                 text,

@@ -15,9 +15,12 @@ pub fn lines(input: &str) -> impl Iterator<Item = (usize, &str)> {
                     .trim_matches(|c: char| c == '#' || c.is_whitespace() || c == '*')
                     .to_lowercase();
                 incidental = [
-                    "commits",
+                    "commit",
                     "commit history",
                     "keyboard",
+                    "key bindings",
+                    "keybindings",
+                    "controls",
                     "shortcuts",
                     "usage",
                     "instructions",
@@ -79,7 +82,8 @@ pub fn lines(input: &str) -> impl Iterator<Item = (usize, &str)> {
 pub fn clauses(input: &str) -> impl Iterator<Item = (usize, String)> + '_ {
     lines(input).flat_map(|(n, raw)| {
         let mut parts = Vec::new();
-        if raw.contains('|') || raw.contains("](") {
+        let raw = raw.trim();
+        if raw.contains('|') || raw.contains("](") || raw.contains(" prints \"") {
             return vec![(n, raw.to_owned())];
         }
         let s = raw.trim_start_matches(
@@ -114,28 +118,58 @@ pub fn clauses(input: &str) -> impl Iterator<Item = (usize, String)> + '_ {
                 parts.push((n, sentence.to_owned()));
                 continue;
             }
-            let mut previous = None;
+            let mut clause = String::new();
             for piece in sentence.split(" and ") {
                 let piece = piece
                     .trim()
                     .trim_start_matches("I ")
                     .trim_start_matches("I've ");
-                let verb = piece.split_whitespace().next().unwrap_or("");
-                if matches!(
-                    verb.to_lowercase().as_str(),
-                    "modified" | "edited" | "updated" | "added" | "created" | "removed" | "deleted"
-                ) {
-                    previous = Some(verb)
-                } else if let Some(action) = previous.take()
-                    && !piece.contains(' ')
-                    && piece.contains(['.', '/'])
-                {
-                    parts.push((n, format!("{action} {piece}")));
+                if piece.is_empty() {
                     continue;
                 }
-                if !piece.is_empty() {
-                    parts.push((n, piece.to_owned()))
+                if clause.is_empty() {
+                    clause = piece.into();
+                    continue;
                 }
+                let start = piece.to_ascii_lowercase();
+                let verb = clause.split_whitespace().next().unwrap_or("");
+                let another_path = matches!(
+                    verb.to_ascii_lowercase().as_str(),
+                    "modified" | "edited" | "updated" | "added" | "created" | "removed" | "deleted"
+                ) && !piece.contains(' ')
+                    && piece.contains(['.', '/']);
+                if another_path {
+                    let next = format!("{verb} {piece}");
+                    parts.push((n, std::mem::replace(&mut clause, next)));
+                } else if [
+                    "modified ",
+                    "updated ",
+                    "edited ",
+                    "created ",
+                    "added ",
+                    "removed ",
+                    "deleted ",
+                    "implemented ",
+                    "published ",
+                    "deployed ",
+                    "tests ",
+                    "all tests ",
+                    "cargo test ",
+                    "no dependency ",
+                    "dependencies ",
+                ]
+                .iter()
+                .any(|p| start.starts_with(p))
+                    || crate::claims::count_claim(&start).is_some()
+                {
+                    parts.push((n, std::mem::replace(&mut clause, piece.into())));
+                } else {
+                    clause.push_str(" and ");
+                    clause.push_str(piece);
+                }
+            }
+            if !clause.is_empty() {
+                parts.push((n, clause))
             }
         }
         parts

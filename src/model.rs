@@ -157,7 +157,8 @@ impl Finding {
         let kind = match self.category.as_str() {
             "Risks" => "risk",
             "Requirements" => "explicit requirement",
-            "Claims" if !recorded => "unresolved assertion",
+            "Claims" if !recorded => crate::claims::assertion(&self.title.to_lowercase())
+                .unwrap_or("unresolved assertion"),
             _ if recorded => "execution record",
             _ => "static analysis",
         };

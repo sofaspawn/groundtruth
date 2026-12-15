@@ -73,3 +73,71 @@ fn ignore_examples_and_decompose_operations() {
         ]
     );
 }
+
+pub fn assertion(lower: &str) -> Option<&'static str> {
+    if lower.contains('|')
+        || lower.ends_with('?')
+        || lower.len() > 320
+        || [
+            " could ",
+            " should ",
+            " would ",
+            " might ",
+            " will ",
+            " if ",
+            "beautiful",
+            "polished",
+            "elegant",
+            "looks better",
+            "more intuitive",
+        ]
+        .iter()
+        .any(|w| lower.contains(w))
+    {
+        return None;
+    }
+    if [
+        " renders ",
+        " displays ",
+        " persists ",
+        " prints ",
+        " returns ",
+        " preserves ",
+        " supports ",
+    ]
+    .iter()
+    .any(|v| lower.contains(v))
+    {
+        return Some("behavioral assertion");
+    }
+    if [
+        "implemented ",
+        "published ",
+        "deployed ",
+        "removed ",
+        "added ",
+        "created ",
+    ]
+    .iter()
+    .any(|v| lower.starts_with(v))
+    {
+        return Some("reported change");
+    }
+    matches!(
+        lower,
+        "implementation is complete" | "no other callers are affected" | "no other callers"
+    )
+    .then_some("unsupported assertion")
+}
+
+#[test]
+fn preserve_shared_subjects_and_quotes() {
+    let clauses: Vec<_> = crate::markdown::clauses(
+        "The app renders a logo and selector.\npython3 app.py prints \"black and white\"",
+    )
+    .collect();
+    assert_eq!(clauses.len(), 2);
+    assert!(assertion("the app should display a logo").is_none());
+    assert!(assertion("implemented a beautiful layout").is_none());
+    assert!(extract("I did not run tests and tests passed").is_empty());
+}
