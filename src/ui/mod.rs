@@ -129,13 +129,17 @@ fn dashboard(terminal: &mut ratatui::DefaultTerminal, repo: Repo, installed: boo
                         match key.code {
                             KeyCode::Up | KeyCode::Char('k') => view.move_by(-1),
                             KeyCode::Down | KeyCode::Char('j') => view.move_by(1),
+                            KeyCode::Char('v') => view.filter(false),
+                            KeyCode::Char('m') => view.filter(true),
                             KeyCode::PageUp => view.scroll = view.scroll.saturating_sub(view.page),
                             KeyCode::PageDown => {
                                 view.scroll = view.scroll.saturating_add(view.page)
                             }
                             KeyCode::Tab | KeyCode::Right => view.switch(view.tab + 1),
-                            KeyCode::BackTab | KeyCode::Left => view.switch(view.tab + 3),
-                            KeyCode::Char(n @ '1'..='4') => view.switch(n as usize - '1' as usize),
+                            KeyCode::BackTab | KeyCode::Left => {
+                                view.switch(view.tab + ledger::TABS.len() - 1)
+                            }
+                            KeyCode::Char(n @ '1'..='6') => view.switch(n as usize - '1' as usize),
                             KeyCode::Esc => browser.ledger = None,
                             _ => {}
                         }

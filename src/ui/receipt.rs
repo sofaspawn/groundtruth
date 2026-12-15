@@ -16,7 +16,7 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
         Constraint::Length(if short { 1 } else { 3 }),
         Constraint::Length(1),
         Constraint::Min(1),
-        Constraint::Length(1),
+        Constraint::Length(2),
     ])
     .margin(1)
     .areas(frame.area());
@@ -91,17 +91,23 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
             stats,
         );
     }
-    state.tabs = Layout::horizontal([Constraint::Ratio(1, 4); 4]).areas(tabs);
+    state.tabs = Layout::horizontal([Constraint::Ratio(1, 6); 6]).areas(tabs);
     for (i, name) in TABS.iter().enumerate() {
         let count = r.findings.iter().filter(|f| Ledger::matches(i, f)).count();
-        let tab = if tabs.width < 64 {
+        let tab = if tabs.width < 60 {
+            Line::from(format!(
+                "{} {}",
+                i + 1,
+                ["Clm", "Risk", "Run", "File", "Req", "Act"][i]
+            ))
+        } else if tabs.width < 98 {
             Line::from(format!("{} {name}", i + 1))
         } else {
             Line::from(format!(" {}  {name}  {count} ", i + 1))
         }
         .centered();
         frame.render_widget(
-            if state.tab == i {
+            if state.method == 0 && state.tab == i {
                 tab.fg(INK).bg(MINT).bold()
             } else {
                 tab.cyan()
@@ -116,24 +122,18 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
     };
     let [left, right] = layout.areas(body);
     state.page = right.height.saturating_sub(3).max(1);
-    let mut rows: Vec<_> = r
-        .findings
-        .iter()
-        .filter(|f| Ledger::matches(state.tab, f))
-        .collect();
-    if state.tab == 0 {
-        rows.sort_by_key(|f| match f.verdict {
-            Verdict::Contradicted => 0,
-            Verdict::Unknown => 1,
-            Verdict::Verified => 2,
-        })
-    }
+    let rows = state.rows(r);
     state.count = rows.len();
     if state.list.selected().is_none_or(|i| i >= state.count) {
         state.select(0)
     }
     let block = Block::bordered()
-        .title(format!(" {} ", TABS[state.tab]))
+        .title(format!(
+            " {} · {} · {} ",
+            [TABS[state.tab], "All passive", "All active"][state.method],
+            ["All verdicts", "Contradicted", "Unknown", "Verified"][state.verdict],
+            state.count
+        ))
         .border_type(ratatui::widgets::BorderType::Rounded)
         .border_style(Style::new().fg(EDGE));
     state.rows = block.inner(left);
@@ -160,9 +160,17 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
             "No review flags in available evidence.",
             "No recorded test results.",
             "No recorded file differences.",
+            "No explicit requirements recognized.",
+            "No active observations yet.",
         ][state.tab];
         frame.render_widget(
-            Paragraph::new(msg).wrap(Wrap { trim: true }).gray(),
+            Paragraph::new(if state.method + state.verdict > 0 {
+                "No filter matches."
+            } else {
+                msg
+            })
+            .wrap(Wrap { trim: true })
+            .gray(),
             state.rows,
         );
         frame.render_widget(
@@ -172,29 +180,22 @@ pub fn draw(frame: &mut Frame, r: &Receipt, state: &mut Ledger) {
             right,
         );
     }
+    let hints = if keys.width < 75 {
+        "Esc Back 1–6 Tabs j/k Move v Verdict m Method"
+    } else {
+        "Esc Back   1–6/Tab Category   j/k Move   PgUp/Dn Evidence   v Verdict   m Method"
+    };
     frame.render_widget(
-        if keys.width < 68 {
-            super::theme::keys(&[
-                ("Esc", "Back"),
-                ("1–4", "View"),
-                ("↑↓", "Move"),
-                ("q", "Quit"),
-            ])
-        } else {
-            super::theme::keys(&[
-                ("Esc", "Back"),
-                ("1–4/Tab", "View"),
-                ("j/k", "Move"),
-                ("PgUp/Dn", "Evidence"),
-                ("q", "Quit"),
-            ])
-        },
+        Paragraph::new(vec![
+            Line::from(hints).cyan(),
+            Line::from(state.status.as_str()).fg(MINT),
+        ]),
         keys,
     );
 }
 
 pub(super) fn badge(f: &Finding) -> (&'static str, Color) {
-    if f.claim.is_none() {
+    if f.claim.is_none() && !matches!(f.category.as_str(), "Requirements" | "Active") {
         return match f.category.as_str() {
             "Runs" => ("• Output", Color::Cyan),
             "Files" => ("• Change", Color::Cyan),
@@ -217,6 +218,7 @@ fn detail(frame: &mut Frame, area: Rect, f: &Finding, scroll: &mut u16) {
         Line::default(),
         Line::from(f.explanation.as_str()).fg(color),
         Line::default(),
+        Line::from(format!("{} · {}", f.basis.method, f.basis.kind)).fg(MINT),
         Line::from("EVIDENCE").cyan().bold(),
     ];
     if area.height < 10 {
@@ -234,6 +236,8 @@ fn detail(frame: &mut Frame, area: Rect, f: &Finding, scroll: &mut u16) {
         );
         lines.push(Line::default());
     }
+    lines.push(Line::from(format!("Source · {}", f.basis.source)).gray());
+    lines.push(Line::from(format!("State · {}", f.basis.state)).gray());
     lines.push(Line::from("LIMITS").yellow().bold());
     lines.push(Line::from(f.limitation.as_str()).gray());
     let text = Paragraph::new(lines).wrap(Wrap { trim: false }).block(
