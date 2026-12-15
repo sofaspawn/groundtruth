@@ -26,6 +26,7 @@ use std::{
 };
 
 const HELP: &str = "groundtruth                 Open the project selector
+groundtruth plan --last ollama|openai|anthropic MODEL [--allow-network]
 groundtruth history --json  Print local ledgers including prompts and replies
 groundtruth init [--codex | --claude | --both | --manual]
     Start a new baseline. Agent flags authorize project hook installation.
@@ -62,6 +63,25 @@ fn main() -> Result<ExitCode> {
     }
     let repo = Repo::open(Path::new("."))?;
     match words.as_slice() {
+        ["plan", "--last", provider, model]
+        | ["plan", "--last", provider, model, "--allow-network"] => {
+            let history = history::load(&repo);
+            let r = history
+                .receipts
+                .first()
+                .ok_or_else(|| anyhow::anyhow!("No recorded turn"))?;
+            let (prompt, reply) = inference::unresolved(r);
+            let plan = inference::investigate(
+                &inference::Client {
+                    provider,
+                    model,
+                    network: words.len() == 5,
+                },
+                &prompt,
+                &reply,
+            )?;
+            println!("{}", serde_json::to_string_pretty(&plan)?);
+        }
         ["history", "--json"] => {
             println!("{}", serde_json::to_string_pretty(&history::load(&repo))?)
         }

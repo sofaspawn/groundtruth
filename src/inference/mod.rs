@@ -1,5 +1,7 @@
 //! Untrusted proposals. No executable strings, verdicts or model-supplied oracles.
+mod http;
 use anyhow::{Result, ensure};
+pub use http::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -131,4 +133,24 @@ fn rejects_fake_quotes_commands_and_verdicts() {
             .is_err()
         )
     }
+}
+
+pub fn unresolved(r: &crate::history::Receipt) -> (String, String) {
+    let filter = |s: &str| {
+        crate::markdown::lines(s)
+            .filter_map(|(_, line)| {
+                let normalized = line.trim_matches(['-', '*', ' ', '.']);
+                if r.findings.iter().any(|f| {
+                    f.verdict != crate::model::Verdict::Unknown
+                        && f.title.eq_ignore_ascii_case(normalized)
+                }) {
+                    None
+                } else {
+                    Some(line)
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    (filter(&r.prompt), filter(&r.reply))
 }
